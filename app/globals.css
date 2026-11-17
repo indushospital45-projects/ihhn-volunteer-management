@@ -1,0 +1,119 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- Interaction feedback (shared by every clickable element) ---------- */
+@layer base {
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  [role="button"],
+  [role="link"],
+  input[type="file"],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  /* Keyboard focus ring everywhere (mouse clicks do not show it). */
+  :focus-visible {
+    outline: 2px solid theme("colors.brand.500");
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /*
+   * Hover rules: only the clickable element itself reacts, and never by moving a container that holds
+   * other buttons. (A lifting card moved its own pencil button out from under the cursor, which made
+   * hover switch on/off in a loop - the "flicker".)
+   */
+  /* Buttons and link-buttons: shadow + a 1px lift on hover, pressed on click, nothing when disabled. */
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 font-semibold shadow-sm transition duration-150 ease-out;
+    @apply hover:-translate-y-px hover:shadow-md active:translate-y-0 active:shadow-sm;
+    @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2;
+    @apply disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
+  }
+  /* Ghost / icon buttons sit inside cards and table rows: colour + shadow only, no movement. */
+  .btn-ghost {
+    @apply shadow-none hover:translate-y-0 hover:shadow-sm;
+  }
+  /* Record cards that contain action buttons: shadow + border colour, no transform. */
+  .card-link {
+    @apply cursor-pointer transition-[box-shadow,border-color] duration-200 ease-out hover:border-brand-200 hover:shadow-lift;
+    @apply focus-within:ring-2 focus-within:ring-brand-500/40;
+  }
+  /* Cards that are a single link with nothing clickable inside (stat cards): may lift. */
+  .card-lift {
+    @apply cursor-pointer transition duration-200 ease-out hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-lift;
+  }
+  /* Small clickable items: tabs, sidebar and dropdown entries, icon buttons, pagination. */
+  .tap {
+    @apply transition duration-150 ease-out hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500;
+  }
+  /* Table rows that open a record. */
+  .row-link {
+    @apply cursor-pointer transition-colors duration-150 focus:outline-none;
+  }
+  .row-link:hover > td,
+  .row-link:focus-visible > td {
+    @apply bg-brand-50/60;
+  }
+  .row-link:hover > td:first-child,
+  .row-link:focus-visible > td:first-child {
+    box-shadow: inset 3px 0 0 theme("colors.brand.500");
+  }
+  .row-link:hover {
+    box-shadow: 0 6px 16px -10px rgba(27, 42, 107, 0.35);
+  }
+}
+
+html,
+body {
+  background: #f5f7fb;
+  color: #334155;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: #dce6fe;
+  color: #111a45;
+}
+
+/* Slim, unobtrusive scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+}
