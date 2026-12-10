@@ -7,7 +7,7 @@ import { assertUuid } from "@/lib/page-helpers";
 import { PageHeader } from "@/components/ui";
 import { SubChapterForm } from "@/components/forms/org-forms";
 
-export const metadata = { title: "Edit sub-chapter" };
+export const metadata = { title: "Edit chapter" };
 
 export default async function EditSubChapterPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ returnTo?: string }> }) {
   const { id } = await params;
@@ -24,9 +24,9 @@ export default async function EditSubChapterPage({ params, searchParams }: { par
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: "Chapters", href: "/chapters" }, { label: s.chapter_name, href: `/chapters/${s.chapter_id}` }, { label: s.name, href: `/sub-chapters/${id}` }, { label: "Edit" }]}
+        breadcrumbs={[{ label: "Chapters", href: "/sub-chapters" }, { label: s.chapter_name, href: `/chapters/${s.chapter_id}` }, { label: s.name, href: `/sub-chapters/${id}` }, { label: "Edit" }]}
         title={`Edit ${s.name}`}
-        description={`Sub-chapter of ${s.chapter_name}`}
+        description={`Chapter of ${s.chapter_name}`}
       />
       <SubChapterForm initial={s} chapters={chapters} fixedChapter={!movable} returnTo={safeReturnTo(sp.returnTo)} />
     </>

@@ -23,7 +23,7 @@ export const GET = route(async ({ req, user }) => {
   cb.where(chapterScopeSql(user, "c.id", cb.p.bind(cb)));
   const chapters = await query<{ id: string; title: string; subtitle: string }>(
     `SELECT c.id, c.name AS title,
-            (SELECT count(*) FROM sub_chapters s WHERE s.chapter_id = c.id AND s.is_active) || ' sub-chapter(s)' AS subtitle
+            (SELECT count(*) FROM sub_chapters s WHERE s.chapter_id = c.id AND s.is_active) || ' chapter(s)' AS subtitle
        FROM chapters c ${cb.whereSql()} ORDER BY c.sort_order, c.name LIMIT 5`,
     cb.params,
   );
@@ -53,8 +53,8 @@ export const GET = route(async ({ req, user }) => {
   return {
     results: [
       ...volunteers.map((r) => ({ type: "Volunteer", ...r, href: `/volunteers/${r.id}` })),
-      ...chapters.map((r) => ({ type: "Chapter", ...r, href: `/chapters/${r.id}` })),
-      ...subs.map((r) => ({ type: "Sub-chapter", ...r, href: `/sub-chapters/${r.id}` })),
+      ...chapters.map((r) => ({ type: "Affiliation", ...r, href: `/chapters/${r.id}` })),
+      ...subs.map((r) => ({ type: "Chapter", ...r, href: `/sub-chapters/${r.id}` })),
       ...tasks.map((r) => ({ type: "Task", ...r, href: `/tasks/${r.id}` })),
       ...programs.map((r) => ({ type: "Program", ...r, href: `/programs/${r.id}` })),
     ],

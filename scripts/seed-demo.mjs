@@ -1,4 +1,4 @@
-// Loads DEMO data (volunteers, leadership, programs, tasks) into the seeded chapter structure,
+// Loads DEMO data (volunteers, leadership, programs, tasks, board members) into the seeded chapter structure,
 // so the screens and dashboards have something to show. Every name and email is fictional.
 // Usage:  npm run db:demo            (load demo data; run "npm run db:seed" first)
 //         npm run db:demo -- --remove (delete everything this script created)
@@ -64,12 +64,12 @@ const chapterInfo = {
 };
 
 const programDefs = [
-  { name: "Annual Fundraising Gala", status: "active", start: -120, end: 60, desc: "Yearly gala dinner raising funds for free patient care." },
-  { name: "Zakat & Ramadan Campaign", status: "planned", start: 90, end: 150, desc: "Zakat and Sadaqah collection drive during Ramadan." },
-  { name: "Medical Volunteer Exchange", status: "active", start: -300, end: null, desc: "Overseas doctors and nurses volunteering at IHHN hospitals." },
-  { name: "Blood Donation Awareness", status: "paused", start: -200, end: null, desc: "Awareness sessions promoting thalassemia and blood donation." },
-  { name: "Youth Ambassadors", status: "active", start: -60, end: null, desc: "University students representing IHHN on campus." },
-  { name: "Corporate Matching Gifts", status: "completed", start: -400, end: -30, desc: "Employer matching gift partnerships." },
+  { name: "Annual Fundraising Gala", status: "active", start: -120, months: 6, desc: "Yearly gala dinner raising funds for free patient care." },
+  { name: "Zakat & Ramadan Campaign", status: "planned", start: 90, months: 3, desc: "Zakat and Sadaqah collection drive during Ramadan." },
+  { name: "Medical Volunteer Exchange", status: "active", start: -300, months: 12, desc: "Overseas doctors and nurses volunteering at IHHN hospitals." },
+  { name: "Blood Donation Awareness", status: "paused", start: -200, months: 12, desc: "Awareness sessions promoting thalassemia and blood donation." },
+  { name: "Youth Ambassadors", status: "active", start: -60, months: 12, desc: "University students representing IHHN on campus." },
+  { name: "Corporate Matching Gifts", status: "completed", start: -400, months: 12, desc: "Employer matching gift partnerships." },
 ];
 
 const taskTitles = [
@@ -87,43 +87,75 @@ const boardPositions = [
 const organizations = ["City General Hospital", "Northbridge Capital", "University Medical Centre", "Crescent Foundation", "Atlas Engineering", "Greenfield Law LLP", "Meridian Consulting"];
 const expertiseSets = ["Governance, strategy", "Fundraising, donor relations", "Finance, audit", "Healthcare management", "Legal, compliance", "Community engagement", "Marketing, communications"];
 
-/** 4–7 board members per chapter (plus a former one for some); returns their ids. */
+/** 4–7 board members per affiliation (plus a former one for some). Each is a demo volunteer with a Board
+ *  membership at affiliation level (Members tab, table unit_members). Returns the ids of both. */
 async function addBoardMembers(client) {
   const chapters = (await client.query(
     "SELECT c.id, c.name FROM chapters c WHERE c.is_active ORDER BY c.sort_order")).rows;
   const admin = (await client.query("SELECT id FROM users WHERE role='super_admin' ORDER BY created_at LIMIT 1")).rows[0];
-  const ids = [];
+  const out = { members: [], volunteers: [] };
   for (const chapter of chapters) {
     const info = chapterInfo[chapter.name] ?? { code: "+1", cities: ["-"] };
     const n = between(4, 7);
     for (let i = 0; i <= n; i++) {
       const former = i === n; // last one is a past member
       if (former && rand() < 0.5) continue;
-      const [position, order] = former ? ["Board Member", 90] : boardPositions[i];
+      const [position] = former ? ["Board Member"] : boardPositions[i];
       const first = pick(firstNames);
       const last = pick(lastNames);
-      const name = `${first} ${last}`;
       const profession = pick(professions);
       const org = pick(organizations);
       const start = former ? day(-between(1500, 2500)) : day(-between(100, 1400));
-      const r = (await client.query(
-        `INSERT INTO board_members(chapter_id, full_name, position, email, phone_code, phone, city, profession, organization,
-                                   linkedin_url, bio, expertise, term_start, term_end, status, sort_order, created_by, updated_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17) RETURNING id`,
-        [
-          chapter.id, name, position,
-          `${first}.${last}`.toLowerCase().normalize("NFD").replace(/[^a-z.]/g, "") + ".board@example.org",
-          info.code, String(between(200000000, 999999999)), pick(info.cities), profession, org,
-          `https://www.linkedin.com/in/${first.toLowerCase()}-${last.toLowerCase().normalize("NFD").replace(/[^a-z]/g, "")}-demo`,
-          `${first} is a ${profession.toLowerCase()} at ${org} and has supported IHHN since ${start.slice(0, 4)}. ` +
-            `As ${position} of ${chapter.name}, ${first} helps the chapter with ${pick(expertiseSets).toLowerCase()} and connects volunteers with local partners.`,
-          pick(expertiseSets), start, former ? day(-between(200, 900)) : null, former ? "former" : "active", order, admin?.id ?? null,
-        ],
+      let email;
+      do {
+        email = `${first}.${last}`.toLowerCase().normalize("NFD").replace(/[^a-z.]/g, "") + `.board${between(1, 999)}@example.org`;
+      } while ((await client.query("SELECT 1 FROM volunteers WHERE lower(email) = $1", [email])).rowCount);
+      const v = (await client.query(
+        `INSERT INTO volunteers(full_name, email, phone_code, phone, chapter_id, city, profession, skills, status, notes, created_by, updated_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'Demo record',$10,$10) RETURNING id`,
+        [`${first} ${last}`, email, info.code, String(between(200000000, 999999999)), chapter.id, pick(info.cities), profession,
+          pick(expertiseSets), former ? "inactive" : "active", admin?.id ?? null],
       )).rows[0];
-      ids.push(r.id);
+      out.volunteers.push(v.id);
+      const m = (await client.query(
+        `INSERT INTO unit_members(chapter_id, volunteer_id, member_type, position, start_date, end_date, status, notes, created_by, updated_by)
+         VALUES ($1,$2,'board',$3,$4,$5,$6,$7,$8,$8) RETURNING id`,
+        [chapter.id, v.id, position, start, former ? day(-between(200, 900)) : null, former ? "former" : "active",
+          `Organization: ${org}`, admin?.id ?? null],
+      )).rows[0];
+      out.members.push(m.id);
     }
   }
-  return ids;
+  return out;
+}
+
+/** Demo board members: new format (unit_members + volunteers) and the old one (board_members ids, moved into
+ *  unit_members by migration 023, which also created a volunteer for each). */
+async function removeDemoBoard(client, ids) {
+  if (ids.boardMembers?.length) {
+    await client.query("DELETE FROM unit_members WHERE id = ANY($1::uuid[])", [ids.boardMembers]);
+    await client.query("DELETE FROM volunteers WHERE id = ANY($1::uuid[])", [ids.boardVolunteers ?? []]);
+  }
+  const legacy = ids.board ?? [];
+  if (!legacy.length) return;
+  const hasLegacyCol = (await client.query(
+    "SELECT 1 FROM information_schema.columns WHERE table_name = 'unit_members' AND column_name = 'legacy_board_member_id'")).rowCount;
+  if (hasLegacyCol) {
+    const moved = (await client.query(
+      "DELETE FROM unit_members WHERE legacy_board_member_id = ANY($1::uuid[]) RETURNING volunteer_id", [legacy])).rows;
+    // only the volunteers 023 created for them, and only if nothing else uses them now
+    await client.query(
+      `DELETE FROM volunteers v WHERE v.id = ANY($1::uuid[]) AND v.notes LIKE 'Created from the old Board Members list%'
+         AND NOT EXISTS (SELECT 1 FROM unit_members um WHERE um.volunteer_id = v.id)`,
+      [moved.map((r) => r.volunteer_id)],
+    );
+  }
+  if ((await client.query("SELECT to_regclass('board_members') AS t")).rows[0].t) {
+    // the old table is read-only since 023; this demo clean-up is the one allowed change
+    await client.query("ALTER TABLE board_members DISABLE TRIGGER USER");
+    await client.query("DELETE FROM board_members WHERE id = ANY($1::uuid[])", [legacy]);
+    await client.query("ALTER TABLE board_members ENABLE TRIGGER USER");
+  }
 }
 
 async function removeDemo(client) {
@@ -133,24 +165,26 @@ async function removeDemo(client) {
     return;
   }
   const ids = row.value;
-  await client.query("DELETE FROM board_members WHERE id = ANY($1::uuid[])", [ids.board ?? []]);
+  await removeDemoBoard(client, ids);
   await client.query("DELETE FROM tasks WHERE id = ANY($1::uuid[])", [ids.tasks]);
   await client.query("DELETE FROM leadership_assignments WHERE id = ANY($1::uuid[])", [ids.leadership]);
   await client.query("DELETE FROM programs WHERE id = ANY($1::uuid[])", [ids.programs]);
   await client.query("DELETE FROM volunteers WHERE id = ANY($1::uuid[])", [ids.volunteers]);
   await client.query("DELETE FROM app_settings WHERE key='demo_data'");
   console.log(
-    `Removed ${ids.volunteers.length} volunteers, ${ids.leadership.length} leadership assignments, ` +
-      `${ids.programs.length} programs, ${ids.tasks.length} tasks and ${(ids.board ?? []).length} board members.`,
+    `Removed ${ids.volunteers.length} volunteers, ${ids.leadership.length} management roles, ` +
+      `${ids.programs.length} programs, ${ids.tasks.length} tasks and ${(ids.board ?? ids.boardMembers ?? []).length} board members.`,
   );
 }
 
 async function loadDemo(client) {
   const existing = (await client.query("SELECT value FROM app_settings WHERE key='demo_data'")).rows[0];
-  if (existing && !existing.value.board) {
+  if (existing && !existing.value.board && !existing.value.boardMembers) {
     const board = await addBoardMembers(client);
-    await client.query("UPDATE app_settings SET value = $1 WHERE key='demo_data'", [JSON.stringify({ ...existing.value, board })]);
-    console.log(`Added ${board.length} demo board members to the existing demo data.`);
+    await client.query("UPDATE app_settings SET value = $1 WHERE key='demo_data'", [
+      JSON.stringify({ ...existing.value, boardMembers: board.members, boardVolunteers: board.volunteers }),
+    ]);
+    console.log(`Added ${board.members.length} demo board members to the existing demo data.`);
     return;
   }
   if (existing) {
@@ -226,13 +260,13 @@ async function loadDemo(client) {
   }
   for (const chapter of chapters) {
     const direct = byUnit.get(`${chapter.id}|`) ?? [];
-    if (direct[0]) await assign(direct[0], "Chapter Lead", chapter.id, null);
-    if (direct[1] && rand() < 0.6) await assign(direct[1], "Chapter Co-Lead", chapter.id, null);
+    if (direct[0]) await assign(direct[0], "Affiliation Lead", chapter.id, null);
+    if (direct[1] && rand() < 0.6) await assign(direct[1], "Affiliation Co-Lead", chapter.id, null);
     // A past lead, to show leadership history.
-    if (direct[1] && rand() < 0.4) await assign(direct[1], "Chapter Lead", chapter.id, null, { start: day(-900), end: day(-200) });
+    if (direct[1] && rand() < 0.4) await assign(direct[1], "Affiliation Lead", chapter.id, null, { start: day(-900), end: day(-200) });
     for (const sub of subs.filter((s) => s.chapter_id === chapter.id)) {
       const members = byUnit.get(`${chapter.id}|${sub.id}`) ?? [];
-      if (members[0]) await assign(members[0], "Sub-Chapter Lead", chapter.id, sub.id);
+      if (members[0]) await assign(members[0], "Chapter Lead", chapter.id, sub.id);
       if (members[1] && rand() < 0.5) await assign(members[1], "Coordinator", chapter.id, sub.id);
     }
   }
@@ -242,10 +276,24 @@ async function loadDemo(client) {
   for (const p of programDefs) {
     const all = [...byChapter.values()].flat();
     const prog = (await client.query(
-      `INSERT INTO programs(name, description, status, start_date, end_date, coordinator_volunteer_id, notes, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,'Demo record',$7) RETURNING id, name`,
-      [p.name, p.desc, p.status, day(p.start), p.end === null ? null : day(p.end), pick(all).id, adminId],
+      // end date = start date + duration − 1 day (program_end_date() comes from migration 009)
+      `INSERT INTO programs(name, status, start_date, duration_months, end_date, admin_notes, created_by)
+       VALUES ($1,$2,$3::date,$4,program_end_date($3::date,$4),$5,$6) RETURNING id, name`,
+      [p.name, p.status, day(p.start), p.months, `${p.desc}\n\nDemo record`, adminId],
     )).rows[0];
+    // team per work area: a few volunteers in the "General" work area, the first one as its lead
+    const general = (await client.query("SELECT id FROM work_areas WHERE lower(name) = 'general'")).rows[0]?.id
+      ?? (await client.query("INSERT INTO work_areas (name, sort_order) VALUES ('General', 5) RETURNING id")).rows[0].id;
+    await client.query("INSERT INTO program_work_areas (program_id, work_area_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [prog.id, general]);
+    const tagged = new Set([pick(all).id, pick(all).id, pick(all).id]);
+    let first = true;
+    for (const vid of tagged) {
+      await client.query(
+        "INSERT INTO program_assignments(program_id, volunteer_id, work_area_id, is_area_lead, created_by) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+        [prog.id, vid, general, first, adminId],
+      );
+      first = false;
+    }
     created.programs.push(prog.id);
     const linked = chapters.filter(() => rand() < 0.55);
     if (!linked.length) linked.push(chapters[0]);
@@ -256,7 +304,7 @@ async function loadDemo(client) {
       );
       for (const v of byChapter.get(chapter.id) ?? []) {
         if (rand() < 0.45) {
-          await client.query("INSERT INTO volunteer_programs(volunteer_id, program_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [v.id, prog.id]);
+          await client.query("INSERT INTO program_assignments(volunteer_id, program_id, work_area_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [v.id, prog.id, general]);
         }
       }
     }
@@ -306,11 +354,13 @@ async function loadDemo(client) {
     }
   }
 
-  created.board = await addBoardMembers(client);
+  const board = await addBoardMembers(client);
+  created.boardMembers = board.members;
+  created.boardVolunteers = board.volunteers;
   await client.query("INSERT INTO app_settings(key, value) VALUES ('demo_data', $1)", [JSON.stringify(created)]);
   console.log(
-    `Demo data loaded: ${created.volunteers.length} volunteers, ${created.leadership.length} leadership assignments, ` +
-      `${created.programs.length} programs, ${created.tasks.length} tasks, ${created.board.length} board members.`,
+    `Demo data loaded: ${created.volunteers.length} volunteers, ${created.leadership.length} management roles, ` +
+      `${created.programs.length} programs, ${created.tasks.length} tasks, ${board.members.length} board members.`,
   );
   console.log('Remove it any time with:  npm run db:demo -- --remove');
 }

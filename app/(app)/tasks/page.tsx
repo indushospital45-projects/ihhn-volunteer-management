@@ -42,7 +42,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader
         title="Tasks & Activities"
-        description="Create, assign and track work for chapters and sub-chapters."
+        description="Create, assign and track work for affiliations and chapters."
         actions={
           <>
             <ExportButton entity="tasks" />
@@ -65,8 +65,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
             ],
           },
           { name: "priority", label: "Priorities", type: "select", options: TASK_PRIORITIES.map((p) => ({ value: p, label: TASK_PRIORITY_LABELS[p] })) },
-          { name: "chapter", label: "Main chapters", type: "select", resets: ["sub", "assignee"], options: units.chapters.map((c) => ({ value: c.id, label: c.name })) },
-          { name: "sub", label: "Sub-chapters", type: "select", dependsOn: "chapter", options: units.subChapters.map((s) => ({ value: s.id, label: s.name, parent: s.chapter_id })) },
+          { name: "chapter", label: "Affiliations", type: "select", resets: ["sub", "assignee"], options: units.chapters.map((c) => ({ value: c.id, label: c.name })) },
+          { name: "sub", label: "Chapters", type: "select", dependsOn: "chapter", options: units.subChapters.map((s) => ({ value: s.id, label: s.name, parent: s.chapter_id })) },
           { name: "assignee", label: "Assignees", type: "select", dependsOn: "chapter", options: people.map((p) => ({ value: p.id, label: `${p.full_name} (${p.unit})`, parent: p.chapter_id })) },
           { name: "program", label: "Programs", type: "select", options: programs.map((p) => ({ value: p.id, label: p.name })) },
           { name: "from", label: "Due ≥", type: "date" },

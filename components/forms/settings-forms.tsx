@@ -9,6 +9,57 @@ import { FormPage, useAfterSave } from "@/components/client/form-page";
 import { api } from "@/components/client/api";
 import { ROLE_LEVELS, ROLE_LEVEL_LABELS, type AgeGroup } from "@/lib/constants";
 
+/** Settings → Help & support: the "Contact support" box on the Help page. */
+export function SupportContactForm({
+  initial,
+}: {
+  initial: { name: string; email: string | null; phone: string | null; hours: string | null; note: string | null; isDefault: boolean };
+}) {
+  const toast = useToast();
+  const router = useRouter();
+  const f = useForm({
+    name: initial.isDefault ? "" : initial.name,
+    email: initial.isDefault ? "" : initial.email ?? "",
+    phone: initial.phone ?? "",
+    hours: initial.hours ?? "",
+    note: initial.isDefault ? "" : initial.note ?? "",
+  });
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    f.setBusy(true);
+    const res = await api("/api/settings/support-contact", "PUT", f.values);
+    f.setBusy(false);
+    if (!res.ok) {
+      f.setFormError(res.error);
+      f.setErrors(res.fieldErrors ?? {});
+      return;
+    }
+    f.setFormError(null);
+    f.setErrors({});
+    toast("Support contact saved");
+    router.refresh();
+  }
+  return (
+    <form onSubmit={save} noValidate className="space-y-4">
+      <FormError message={f.formError} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Support name" required error={f.errors.name} hint="A person or team, e.g. IHHN Volunteer Office">
+          <Input maxLength={120} {...f.bind("name")} />
+        </Field>
+        <Field label="Email" error={f.errors.email}><Input type="email" {...f.bind("email")} /></Field>
+        <Field label="Phone / WhatsApp" error={f.errors.phone}><Input inputMode="tel" maxLength={40} {...f.bind("phone")} /></Field>
+        <Field label="Hours" error={f.errors.hours} hint="e.g. Monday–Friday, 9am–5pm (US Central)"><Input maxLength={120} {...f.bind("hours")} /></Field>
+      </div>
+      <Field label="Note (optional)" error={f.errors.note} hint="Shown under the contact details, e.g. what to include in a request.">
+        <Input maxLength={500} {...f.bind("note")} />
+      </Field>
+      <div className="flex justify-end">
+        <Button type="submit" loading={f.busy}>Save support contact</Button>
+      </div>
+    </form>
+  );
+}
+
 export function AgeGroupsForm({ initial }: { initial: AgeGroup[] }) {
   const [groups, setGroups] = useState(initial.map((g) => ({ label: g.label, min: String(g.min), max: g.max === null ? "" : String(g.max) })));
   const [error, setError] = useState<string | null>(null);
@@ -151,6 +202,68 @@ export function RoleForm({ initial, returnTo }: { initial?: RoleRow; returnTo: s
         </Field>
         <Field label="Max active per unit" hint="Empty = no limit. Use 1 for a single lead." error={f.errors.max_active_per_unit}><Input inputMode="numeric" {...f.bind("max_active_per_unit")} /></Field>
         <Field label="Display order" hint="Lower numbers are listed first." error={f.errors.sort_order}><Input inputMode="numeric" {...f.bind("sort_order")} /></Field>
+      </div>
+    </FormPage>
+  );
+}
+
+export interface WorkAreaRow {
+  id?: string;
+  name: string;
+  sort_order: number;
+}
+
+/** Add or rename a work area (Settings → Work areas). */
+export function WorkAreaForm({ initial, returnTo }: { initial?: WorkAreaRow; returnTo: string | null }) {
+  const edit = !!initial?.id;
+  const done = useAfterSave();
+  const f = useForm({ name: initial?.name ?? "", sort_order: String(initial?.sort_order ?? 100) });
+  async function save() {
+    const res = await f.submit(edit ? `/api/work-areas/${initial!.id}` : "/api/work-areas", edit ? "PATCH" : "POST");
+    if (!res.ok) return;
+    done(edit ? "Work area updated" : "Work area added", returnTo, "/settings?tab=work-areas");
+  }
+  return (
+    <FormPage cancelHref={returnTo ?? "/settings?tab=work-areas"} busy={f.busy} onSave={save} saveLabel={edit ? "Save changes" : "Add work area"}>
+      <FormError message={f.formError} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Work area name" required error={f.errors.name} hint="For example: Tickets setup"><Input {...f.bind("name")} maxLength={80} /></Field>
+        <Field label="Display order" hint="Lower numbers are listed first. You can also use the arrows in the list." error={f.errors.sort_order}><Input inputMode="numeric" {...f.bind("sort_order")} /></Field>
+      </div>
+    </FormPage>
+  );
+}
+
+export interface SupportAreaFormRow {
+  id?: string;
+  name: string;
+  sort_order: number;
+  is_other?: boolean;
+}
+
+/** Add or rename an option of "Which area would you like to support?" (Settings → Support areas). */
+export function SupportAreaForm({ initial, returnTo }: { initial?: SupportAreaFormRow; returnTo: string | null }) {
+  const edit = !!initial?.id;
+  const done = useAfterSave();
+  const f = useForm({ name: initial?.name ?? "", sort_order: String(initial?.sort_order ?? 100) });
+  async function save() {
+    const res = await f.submit(edit ? `/api/support-areas/${initial!.id}` : "/api/support-areas", edit ? "PATCH" : "POST");
+    if (!res.ok) return;
+    done(edit ? "Support area updated" : "Support area added", returnTo, "/settings?tab=support-areas");
+  }
+  return (
+    <FormPage cancelHref={returnTo ?? "/settings?tab=support-areas"} busy={f.busy} onSave={save} saveLabel={edit ? "Save changes" : "Add support area"}>
+      <FormError message={f.formError} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field
+          label="Option name"
+          required
+          error={f.errors.name}
+          hint={initial?.is_other ? "This is the option for answers not in the list: volunteers who choose it describe their area." : "For example: Gala Dinner 2027"}
+        >
+          <Input {...f.bind("name")} maxLength={120} />
+        </Field>
+        <Field label="Display order" hint="Lower numbers are listed first. You can also use the arrows in the list." error={f.errors.sort_order}><Input inputMode="numeric" {...f.bind("sort_order")} /></Field>
       </div>
     </FormPage>
   );

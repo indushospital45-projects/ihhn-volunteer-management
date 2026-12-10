@@ -8,14 +8,17 @@ import { IMPORT_ENTITY_LABELS, IMPORT_FIELDS, type ImportEntity } from "@/lib/im
 
 const EXPORTS: { entity: string; label: string; query?: string }[] = [
   { entity: "volunteers", label: "Volunteer directory" },
-  { entity: "chapters", label: "Main chapters" },
-  { entity: "sub-chapters", label: "Sub-chapters" },
-  { entity: "leadership", label: "Leadership (active)", query: "status=active" },
-  { entity: "leadership", label: "Leadership (full history)" },
-  { entity: "programs", label: "Programs" },
+  { entity: "chapters", label: "Affiliations" },
+  { entity: "sub-chapters", label: "Chapters" },
+  { entity: "chapter-members", label: "Affiliation & chapter members (Board, Executive, Non-Executive)" },
+  { entity: "leadership", label: "Management (active)", query: "status=active" },
+  { entity: "leadership", label: "Management (full history)" },
+  { entity: "programs", label: "Programs (with work areas and plan progress)" },
+  { entity: "program-plan", label: "Program plans (all activities)" },
+  { entity: "events", label: "Events (with ticket categories)" },
   { entity: "tasks", label: "Tasks & activities" },
-  { entity: "age", label: "Age analytics by sub-chapter", query: "level=sub_chapter" },
-  { entity: "age", label: "Age analytics by main chapter", query: "level=chapter" },
+  { entity: "age", label: "Age analytics by chapter", query: "level=sub_chapter" },
+  { entity: "age", label: "Age analytics by affiliation", query: "level=chapter" },
 ];
 
 export function ExportPanel() {

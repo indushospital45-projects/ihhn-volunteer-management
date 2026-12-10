@@ -7,7 +7,7 @@ import { uuidParam } from "@/lib/page-helpers";
 import { PageHeader } from "@/components/ui";
 import { SubChapterForm } from "@/components/forms/org-forms";
 
-export const metadata = { title: "Add sub-chapter" };
+export const metadata = { title: "Add chapter" };
 
 export default async function NewSubChapterPage({ searchParams }: { searchParams: Promise<{ returnTo?: string; chapter?: string }> }) {
   const sp = await searchParams;
@@ -20,8 +20,8 @@ export default async function NewSubChapterPage({ searchParams }: { searchParams
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: "Chapters", href: "/chapters" }, ...(parent ? [{ label: parent.name, href: `/chapters/${parent.id}?tab=sub-chapters` }] : []), { label: "Add sub-chapter" }]}
-        title="Add sub-chapter"
+        breadcrumbs={[{ label: "Chapters", href: "/sub-chapters" }, ...(parent ? [{ label: parent.name, href: `/chapters/${parent.id}?tab=sub-chapters` }] : []), { label: "Add chapter" }]}
+        title="Add chapter"
         description={parent ? `Under ${parent.name}` : undefined}
       />
       <SubChapterForm chapters={chapters} initial={parent ? { chapter_id: parent.id } : undefined} fixedChapter={!!parent} returnTo={safeReturnTo(sp.returnTo)} />

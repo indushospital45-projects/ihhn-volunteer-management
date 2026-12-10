@@ -3,6 +3,7 @@ import { query, queryOne, SqlBuilder } from "../db";
 import { DEFAULT_AGE_GROUPS, type AgeGroup } from "../constants";
 import { summariseAges, type AgeSummary } from "../age";
 import {
+  canViewRatings,
   chapterScopeSql,
   readsEverything,
   scopeSql,
@@ -97,9 +98,10 @@ export async function getDashboard(user: SessionUser, f: DashboardFilters): Prom
     vb.params,
   );
   const byProgram = await query<{ label: string; value: number }>(
-    `SELECT p.name AS label, count(*) AS value ${V_FROM}
-       JOIN volunteer_programs vp ON vp.volunteer_id = v.id JOIN programs p ON p.id = vp.program_id
-     ${w} GROUP BY p.name ORDER BY value DESC, label LIMIT 20`,
+    // the label carries the program's duration, e.g. "Annual Gala (6 months)"
+    `SELECT p.name || ' (' || p.duration_months || ' months)' AS label, count(DISTINCT v.id) AS value ${V_FROM}
+       JOIN program_assignments pp ON pp.volunteer_id = v.id JOIN programs p ON p.id = pp.program_id AND NOT p.is_archived
+     ${w} GROUP BY p.id, p.name, p.duration_months ORDER BY value DESC, label LIMIT 20`,
     vb.params,
   );
   const ageRows = await query<{ age: number | null; n: number }>(
@@ -214,9 +216,45 @@ export async function getDashboard(user: SessionUser, f: DashboardFilters): Prom
   };
 }
 
+/**
+ * Number of (non-archived) programs per work area. Users who do not read everything, and unit filters,
+ * count only programs actively linked to the units in question.
+ */
+export async function programsPerWorkArea(
+  user: SessionUser,
+  f: { chapterId?: string | null; subChapterId?: string | null; programId?: string | null } = {},
+): Promise<{ id: string; label: string; value: number; is_active: boolean }[]> {
+  const b = new SqlBuilder();
+  const conds: string[] = ["pa.is_active", scopeSql(user, "pa.chapter_id", "pa.sub_chapter_id", b.p.bind(b))];
+  if (f.chapterId) conds.push(`pa.chapter_id = ${b.p(f.chapterId)}`);
+  if (f.subChapterId) conds.push(`(pa.sub_chapter_id = ${b.p(f.subChapterId)} OR pa.sub_chapter_id IS NULL)`);
+  const linked = !readsEverything(user) || f.chapterId || f.subChapterId
+    ? `AND EXISTS (SELECT 1 FROM program_associations pa WHERE pa.program_id = p.id AND ${conds.join(" AND ")})`
+    : "";
+  const prog = f.programId ? `AND p.id = ${b.p(f.programId)}` : "";
+  return query(
+    `SELECT w.id, w.name AS label, w.is_active, count(DISTINCT p.id) AS value
+       FROM work_areas w
+       LEFT JOIN program_work_areas pw ON pw.work_area_id = w.id
+       LEFT JOIN programs p ON p.id = pw.program_id AND NOT p.is_archived ${linked} ${prog}
+      GROUP BY w.id, w.name, w.is_active, w.sort_order
+     HAVING w.is_active OR count(DISTINCT p.id) > 0
+      ORDER BY w.sort_order, lower(w.name)`,
+    b.params,
+  );
+}
+
 export async function recentActivity(
   user: SessionUser,
-  opts: { chapterId?: string | null; subChapterId?: string | null; entityType?: string; entityId?: string; limit?: number } = {},
+  opts: {
+    chapterId?: string | null;
+    subChapterId?: string | null;
+    entityType?: string | string[];
+    entityId?: string;
+    /** also include volunteer tag / untag entries of this event (logged on the volunteer, with changes.event_id) */
+    eventTagsOf?: string;
+    limit?: number;
+  } = {},
 ) {
   const b = new SqlBuilder();
   if (!readsEverything(user)) {
@@ -224,9 +262,18 @@ export async function recentActivity(
   }
   if (opts.chapterId) b.where(`a.chapter_id = ${b.p(opts.chapterId)}`);
   if (opts.subChapterId) b.where(`a.sub_chapter_id = ${b.p(opts.subChapterId)}`);
-  if (opts.entityType) b.where(`a.entity_type = ${b.p(opts.entityType)}`);
-  if (opts.entityId) b.where(`a.entity_id = ${b.p(opts.entityId)}`);
+  const entity: string[] = [];
+  if (opts.entityType) entity.push(`a.entity_type = ANY(${b.p(Array.isArray(opts.entityType) ? opts.entityType : [opts.entityType])}::text[])`);
+  if (opts.entityId) entity.push(`a.entity_id = ${b.p(opts.entityId)}`);
+  if (opts.eventTagsOf) {
+    const tags = `(a.entity_type = 'volunteer' AND a.changes->>'event_id' = ${b.p(opts.eventTagsOf)})`;
+    b.where(entity.length ? `((${entity.join(" AND ")}) OR ${tags})` : tags);
+  } else {
+    for (const c of entity) b.where(c);
+  }
   b.where("a.action <> 'login'");
+  // ratings are internal: never listed for Viewer / read-only users
+  if (!canViewRatings(user)) b.where("a.entity_type <> 'volunteer_rating'");
   return query<{ id: number; summary: string; user_email: string | null; created_at: string; entity_type: string }>(
     `SELECT a.id, a.summary, a.user_email, a.created_at, a.entity_type FROM audit_logs a ${b.whereSql()}
       ORDER BY a.created_at DESC LIMIT ${Math.min(opts.limit ?? 20, 200)}`,
@@ -271,4 +318,68 @@ export async function ageSummary(user: SessionUser, f: DashboardFilters): Promis
   applyVolunteerFilters(b, user, f);
   const rows = await query<{ age: number | null; n: number }>(`SELECT ${AGE_EXPR} AS age, count(*) AS n ${V_FROM} ${b.whereSql()} GROUP BY 1`, b.params);
   return summariseAges(rows, groups);
+}
+
+export interface ProfileBreakdown {
+  /** volunteers per category (a volunteer can be in several); key "" = volunteers without a category */
+  byCategory: { label: string; value: number; key: string }[];
+  bySupportArea: { label: string; value: number; key: string }[];
+  byHours: { label: string; value: number; key: string }[];
+  byFormat: { label: string; value: number; key: string }[];
+}
+
+/** Volunteers (matching the filters) by support area, hours per week and preferred format. */
+export async function volunteerProfileBreakdown(user: SessionUser, f: DashboardFilters): Promise<ProfileBreakdown> {
+  const { HOURS_PER_WEEK, HOURS_PER_WEEK_LABELS, VOLUNTEER_FORMATS, VOLUNTEER_FORMAT_LABELS } = await import("../constants");
+  // every option (deactivated ones too, since volunteers may still have them), in the Settings order
+  const areas = await query<{ id: string; name: string; is_active: boolean }>("SELECT id, name, is_active FROM support_areas ORDER BY sort_order, lower(name)");
+  const b = volunteerBuilder(user, f);
+  const rows = await query<{ kind: string; key: string | null; n: number }>(
+    // a volunteer is counted once for every support area they chose; "Not provided" = volunteers who chose none
+    `SELECT 'area' AS kind, l.support_area_id::text AS key, count(*) AS n ${V_FROM} JOIN volunteer_support_area_links l ON l.volunteer_id = v.id ${b.whereSql()} GROUP BY l.support_area_id
+     UNION ALL
+     SELECT 'area', NULL, count(*) ${V_FROM} ${b.whereSql() || "WHERE TRUE"} AND NOT EXISTS (SELECT 1 FROM volunteer_support_area_links l WHERE l.volunteer_id = v.id)
+     UNION ALL
+     SELECT 'hours', v.hours_per_week, count(*) ${V_FROM} ${b.whereSql()} GROUP BY v.hours_per_week
+     UNION ALL
+     SELECT 'format', v.volunteer_format, count(*) ${V_FROM} ${b.whereSql()} GROUP BY v.volunteer_format`,
+    b.params,
+  );
+  // Volunteers by category: every active category (deactivated ones only while volunteers still have them)
+  const cb = volunteerBuilder(user, f);
+  const catRows = await query<{ key: string | null; label: string | null; is_active: boolean | null; n: number }>(
+    `WITH vs AS (SELECT v.id ${V_FROM} ${cb.whereSql()})
+     SELECT vc.id::text AS key, vc.name AS label, vc.is_active,
+            (SELECT count(*) FROM volunteer_category_links l JOIN vs ON vs.id = l.volunteer_id WHERE l.category_id = vc.id)::int AS n
+       FROM volunteer_categories vc
+     UNION ALL
+     SELECT NULL, NULL, NULL, (SELECT count(*) FROM vs WHERE NOT EXISTS (SELECT 1 FROM volunteer_category_links l WHERE l.volunteer_id = vs.id))::int
+     ORDER BY 1 NULLS LAST`,
+    cb.params,
+  );
+  const order = await query<{ id: string }>("SELECT id FROM volunteer_categories ORDER BY sort_order, lower(name)");
+  const rank = new Map(order.map((o, i) => [o.id, i]));
+  const byCategory = catRows
+    .filter((r) => r.key && (r.is_active || r.n > 0))
+    .sort((a, b) => (rank.get(a.key!) ?? 0) - (rank.get(b.key!) ?? 0))
+    .map((r) => ({ key: r.key!, label: r.is_active ? r.label! : `${r.label} (deactivated)`, value: r.n }));
+  const noCategory = catRows.find((r) => !r.key)?.n ?? 0;
+  if (noCategory) byCategory.push({ key: "", label: "No category yet", value: noCategory });
+
+  const pick = <T extends string>(kind: string, keys: readonly T[], labels: Record<T, string>) => {
+    const counts = new Map(rows.filter((r) => r.kind === kind).map((r) => [r.key ?? "", r.n]));
+    const out = keys.map((k) => ({ key: k as string, label: labels[k], value: counts.get(k) ?? 0 }));
+    const missing = counts.get("") ?? 0;
+    if (missing) out.push({ key: "", label: "Not provided", value: missing });
+    return out;
+  };
+  return {
+    byCategory,
+    // deactivated options are listed only while volunteers still have them
+    bySupportArea: pick("area", areas.map((a) => a.id), Object.fromEntries(areas.map((a) => [a.id, a.is_active ? a.name : `${a.name} (deactivated)`]))).filter(
+      (d) => d.value > 0 || areas.find((a) => a.id === d.key)?.is_active !== false,
+    ),
+    byHours: pick("hours", HOURS_PER_WEEK, HOURS_PER_WEEK_LABELS),
+    byFormat: pick("format", VOLUNTEER_FORMATS, VOLUNTEER_FORMAT_LABELS),
+  };
 }

@@ -11,8 +11,8 @@ export const POST = routeWithId(async ({ req, user, id }) => {
   const program = await queryOne<{ name: string; is_archived: boolean }>("SELECT name, is_archived FROM programs WHERE id = $1", [id]);
   if (!program) throw notFound("Program");
   if (program.is_archived) throw new ApiError(409, "This program is archived.");
-  if (!(await resolveUnit(d.chapter_id, d.sub_chapter_id))) throw new ApiError(422, "The sub-chapter does not belong to the selected main chapter.", { sub_chapter_id: "Not part of this chapter" });
-  if (!canManageUnit(user, d.chapter_id, d.sub_chapter_id)) throw forbidden("You can only link programs to your own chapter or sub-chapter.");
+  if (!(await resolveUnit(d.chapter_id, d.sub_chapter_id))) throw new ApiError(422, "The chapter does not belong to the selected affiliation.", { sub_chapter_id: "Not part of this affiliation" });
+  if (!canManageUnit(user, d.chapter_id, d.sub_chapter_id)) throw forbidden("You can only link programs to your own affiliation or chapter.");
   const row = await queryOne<{ id: string }>(
     `INSERT INTO program_associations(program_id, chapter_id, sub_chapter_id, start_date, notes, created_by)
      VALUES ($1,$2,$3,COALESCE($4::date, current_date),$5,$6)

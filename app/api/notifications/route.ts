@@ -1,6 +1,8 @@
 import { route } from "@/lib/api";
 import { query, SqlBuilder } from "@/lib/db";
 import { scopeSql } from "@/lib/permissions";
+import { listActivities } from "@/lib/data/program-plans";
+import { monthLabel } from "@/lib/constants";
 
 export const GET = route(async ({ user }) => {
   const b = new SqlBuilder();
@@ -13,13 +15,25 @@ export const GET = route(async ({ user }) => {
        ${b.whereSql()} ORDER BY t.due_date LIMIT 50`,
     b.params,
   );
-  return {
-    items: rows.map((r) => ({
-      id: r.id,
-      title: r.title,
-      detail: `${r.unit} · due ${r.due_date}`,
-      href: `/tasks/${r.id}`,
-      tone: r.overdue ? "overdue" : "due",
-    })),
-  };
+  const tasks = rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    detail: `${r.unit} · due ${r.due_date}`,
+    href: `/tasks/${r.id}`,
+    tone: r.overdue ? "overdue" : "due",
+    kind: "task",
+  }));
+
+  // Program plan activities tagged to people / teams in the user's scope: overdue, or open and due this month.
+  const activities = (await listActivities(user, { attention: true, taggedInScope: true, limit: 50 })).map((a) => ({
+    id: `plan-${a.id}`,
+    title: a.title,
+    detail: `${a.program_name} plan · ${a.due_date ? `due ${a.due_date}` : `during ${monthLabel(a.month_start)}`}${a.tags.length ? ` · ${a.tags.slice(0, 2).map((t) => t.name).join(", ")}${a.tags.length > 2 ? "…" : ""}` : ""}`,
+    href: `/programs/${a.program_id}?tab=plan#activity-${a.id}`,
+    tone: a.is_overdue ? "overdue" : "due",
+    kind: "plan",
+  }));
+
+  const items = [...tasks, ...activities].sort((x, y) => (x.tone === y.tone ? 0 : x.tone === "overdue" ? -1 : 1));
+  return { items: items.slice(0, 60) };
 });

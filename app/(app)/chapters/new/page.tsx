@@ -5,7 +5,7 @@ import { safeReturnTo } from "@/lib/format";
 import { PageHeader } from "@/components/ui";
 import { ChapterForm } from "@/components/forms/org-forms";
 
-export const metadata = { title: "Add main chapter" };
+export const metadata = { title: "Add affiliation" };
 
 export default async function NewChapterPage({ searchParams }: { searchParams: Promise<{ returnTo?: string }> }) {
   const sp = await searchParams;
@@ -13,7 +13,7 @@ export default async function NewChapterPage({ searchParams }: { searchParams: P
   if (!canManageReference(user)) redirect("/chapters");
   return (
     <>
-      <PageHeader breadcrumbs={[{ label: "Chapters", href: "/chapters" }, { label: "Add main chapter" }]} title="Add main chapter" />
+      <PageHeader breadcrumbs={[{ label: "Affiliations", href: "/chapters" }, { label: "Add affiliation" }]} title="Add affiliation" />
       <ChapterForm returnTo={safeReturnTo(sp.returnTo)} />
     </>
   );

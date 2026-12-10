@@ -6,10 +6,13 @@ import {
   Bell,
   TrendingUp,
   Building2,
+  Landmark,
+  CalendarDays,
   ClipboardList,
   Crown,
   FileSpreadsheet,
   HeartHandshake,
+  HelpCircle,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -23,12 +26,22 @@ import {
 import clsx from "clsx";
 import { api } from "./api";
 import { Avatar } from "@/components/ui";
+import { helpTopicForPath } from "@/lib/help-topics";
+
+/** Help page for the current page (context help): /help?topic=volunteers from any Volunteers page. */
+function helpHref(pathname: string): string {
+  const topic = helpTopicForPath(pathname);
+  return topic ? `/help?topic=${topic}#${topic}` : "/help";
+}
 
 const NAV: { href: string; label: string; icon: typeof LayoutDashboard; perm?: "users" | "write" }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/chapters", label: "Chapters & Sub-Chapters", icon: Building2 },
+  // Affiliations = table chapters, Chapters = table sub_chapters (URLs unchanged)
+  { href: "/chapters", label: "Affiliations", icon: Landmark },
+  { href: "/sub-chapters", label: "Chapters", icon: Building2 },
   { href: "/volunteers", label: "Volunteers", icon: Users },
-  { href: "/leadership", label: "Leadership", icon: Crown },
+  { href: "/management", label: "Management", icon: Crown },
+  { href: "/events", label: "Events", icon: CalendarDays },
   { href: "/programs", label: "Programs", icon: Sparkles },
   { href: "/tasks", label: "Tasks & Activities", icon: ClipboardList },
   { href: "/reports", label: "Reports & Analytics", icon: TrendingUp },
@@ -93,7 +106,7 @@ function GlobalSearch() {
             setOpen(false);
           }
         }}
-        placeholder="Search volunteers, chapters, tasks…"
+        placeholder="Search volunteers, affiliations, tasks…"
         aria-label="Global search"
         className="w-full rounded-xl border border-transparent bg-slate-100/80 py-2.5 pl-10 pr-3 text-sm transition placeholder:text-slate-400 hover:bg-slate-100 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/15"
       />
@@ -127,6 +140,7 @@ interface Notice {
   detail: string;
   href: string;
   tone: "overdue" | "due";
+  kind?: "task" | "plan";
 }
 
 function Notifications() {
@@ -164,14 +178,15 @@ function Notifications() {
       </button>
       {open && (
         <div className="absolute right-0 top-full z-40 mt-2 w-80 max-w-[90vw] overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/10">
-          <p className="border-b border-slate-100 px-4 py-3 font-display text-sm font-semibold text-slate-900">Task alerts</p>
+          <p className="border-b border-slate-100 px-4 py-3 font-display text-sm font-semibold text-slate-900">Task & plan alerts</p>
           <div className="max-h-96 overflow-y-auto">
-            {items.length === 0 && <p className="px-4 py-4 text-sm text-slate-500">Nothing overdue or due this week.</p>}
+            {items.length === 0 && <p className="px-4 py-4 text-sm text-slate-500">Nothing overdue, due this week or due this month in a program plan.</p>}
             {items.map((n) => (
               <Link key={n.id} href={n.href} onClick={() => setOpen(false)} className="tap block border-b border-slate-100 px-4 py-2.5 text-sm last:border-0 hover:bg-brand-50/60">
                 <span className={clsx("mr-1 text-xs font-semibold uppercase", n.tone === "overdue" ? "text-rose-600" : "text-amber-600")}>
-                  {n.tone === "overdue" ? "Overdue" : "Due soon"}
+                  {n.tone === "overdue" ? "Overdue" : n.kind === "plan" ? "This month" : "Due soon"}
                 </span>
+                {n.kind === "plan" && <span className="mr-1 rounded bg-brand-50 px-1 py-px text-[10px] font-semibold uppercase text-brand-700">Plan</span>}
                 <span className="font-medium text-slate-800">{n.title}</span>
                 <span className="block text-xs text-slate-500">{n.detail}</span>
               </Link>
@@ -226,7 +241,7 @@ export function AppShell({
       <p className="px-6 pb-2 pt-4 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-slate-400">Menu</p>
       <ul className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
         {nav.map((n) => {
-          const active = pathname === n.href || pathname.startsWith(n.href + "/") || (n.href === "/chapters" && pathname.startsWith("/sub-chapters"));
+          const active = pathname === n.href || pathname.startsWith(n.href + "/");
           const Icon = n.icon;
           return (
             <li key={n.href}>
@@ -246,9 +261,22 @@ export function AppShell({
           );
         })}
       </ul>
+      <div className="border-t border-slate-100 px-3 pt-2">
+        <Link
+          href={pathname === "/help" ? "/help" : helpHref(pathname)}
+          aria-current={pathname === "/help" ? "page" : undefined}
+          className={clsx(
+            "tap group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm",
+            pathname === "/help" ? "bg-brand-50 font-semibold text-brand-700" : "font-medium text-slate-600 hover:translate-x-0.5 hover:bg-slate-50 hover:text-slate-900",
+          )}
+        >
+          <HelpCircle className={clsx("h-[18px] w-[18px] shrink-0", pathname === "/help" ? "text-brand-600" : "text-slate-400 group-hover:text-slate-600")} />
+          Help
+        </Link>
+      </div>
       <div className="m-3 rounded-2xl bg-gradient-to-br from-brand-600 to-brand-900 p-4 text-white">
         <p className="font-display text-sm font-semibold">Indus Hospital &amp; Health Network</p>
-        <p className="mt-0.5 text-xs text-brand-100/80">International chapters</p>
+        <p className="mt-0.5 text-xs text-brand-100/80">International affiliations</p>
       </div>
     </nav>
   );
@@ -273,6 +301,14 @@ export function AppShell({
         </button>
         <GlobalSearch />
         <div className="ml-auto flex items-center gap-1">
+          <Link
+            href={helpHref(pathname)}
+            className="tap rounded-xl p-2.5 text-slate-500 hover:-translate-y-px hover:bg-slate-100 hover:text-slate-800"
+            aria-label="Help for this page"
+            title="Help for this page"
+          >
+            <HelpCircle className="h-5 w-5" />
+          </Link>
           <Notifications />
           <div className="relative">
             <button

@@ -1,6 +1,7 @@
 import "server-only";
 import { query, queryOne, SqlBuilder } from "../db";
 import { scopeSql, type SessionUser } from "../permissions";
+import { ratingColumns, type RatingSummary } from "./rating-sql";
 
 export interface LeadershipRole {
   id: string;
@@ -20,7 +21,7 @@ export async function listRoles(includeInactive = false): Promise<LeadershipRole
   );
 }
 
-export interface LeadershipRow {
+export interface LeadershipRow extends RatingSummary {
   id: string;
   volunteer_id: string;
   volunteer_name: string;
@@ -67,7 +68,7 @@ export async function listLeadership(user: SessionUser, f: LeadershipFilters = {
     `SELECT la.id, la.volunteer_id, v.full_name AS volunteer_name, v.volunteer_code, v.email, v.phone_code, v.phone,
             la.role_id, r.name AS role_name, r.level AS role_level,
             la.chapter_id, c.name AS chapter_name, la.sub_chapter_id, s.name AS sub_chapter_name,
-            la.start_date, la.end_date, la.status, la.notes
+            la.start_date, la.end_date, la.status, la.notes, ${ratingColumns(user)}
        FROM leadership_assignments la
        JOIN volunteers v ON v.id = la.volunteer_id
        JOIN leadership_roles r ON r.id = la.role_id
@@ -111,8 +112,8 @@ export async function checkAssignmentRules(input: {
     [input.role_id],
   );
   if (!role || !role.is_active) return "The selected role is not available.";
-  if (role.level === "chapter" && input.sub_chapter_id) return `"${role.name}" is a main-chapter role. Do not select a sub-chapter.`;
-  if (role.level === "sub_chapter" && !input.sub_chapter_id) return `"${role.name}" is a sub-chapter role. Select a sub-chapter.`;
+  if (role.level === "chapter" && input.sub_chapter_id) return `"${role.name}" is an affiliation role. Do not select a chapter.`;
+  if (role.level === "sub_chapter" && !input.sub_chapter_id) return `"${role.name}" is a chapter role. Select a chapter.`;
 
   const vol = await queryOne<{ chapter_id: string; sub_chapter_id: string | null; status: string; full_name: string }>(
     "SELECT chapter_id, sub_chapter_id, status, full_name FROM volunteers WHERE id = $1",
@@ -120,9 +121,9 @@ export async function checkAssignmentRules(input: {
   );
   if (!vol) return "Volunteer not found.";
   if (vol.status === "inactive") return `${vol.full_name} is inactive. Reactivate the volunteer first.`;
-  if (vol.chapter_id !== input.chapter_id) return `${vol.full_name} is not a member of this main chapter.`;
+  if (vol.chapter_id !== input.chapter_id) return `${vol.full_name} is not a member of this affiliation.`;
   if (input.sub_chapter_id && vol.sub_chapter_id !== input.sub_chapter_id) {
-    return `${vol.full_name} is not a member of this sub-chapter.`;
+    return `${vol.full_name} is not a member of this chapter.`;
   }
 
   if (role.max_active_per_unit) {

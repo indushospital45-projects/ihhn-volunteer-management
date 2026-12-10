@@ -9,7 +9,7 @@ import { todayIso } from "@/lib/format";
 export const PATCH = routeWithId(async ({ req, user, id }) => {
   const d = await parseJson(req, leadershipPatchSchema);
   const a = await getAssignment(id);
-  if (!a) throw notFound("Leadership assignment");
+  if (!a) throw notFound("Management role");
   if (!canManageUnit(user, a.chapter_id, a.sub_chapter_id)) throw forbidden();
   const info = await queryOne<{ volunteer: string; role: string }>(
     "SELECT v.full_name AS volunteer, r.name AS role FROM volunteers v, leadership_roles r WHERE v.id = $1 AND r.id = $2",
@@ -20,12 +20,12 @@ export const PATCH = routeWithId(async ({ req, user, id }) => {
     const end = d.end_date ?? todayIso();
     if (end < a.start_date) throw new ApiError(422, "End date cannot be before the start date.", { end_date: "Before start date" });
     await query("UPDATE leadership_assignments SET status = 'ended', end_date = $2, notes = COALESCE($3, notes) WHERE id = $1", [id, end, d.notes]);
-    await audit(user, { action: "end", entityType: "leadership", entityId: id, chapterId: a.chapter_id, subChapterId: a.sub_chapter_id, summary: `Ended ${info?.volunteer}'s role as ${info?.role}` });
+    await audit(user, { action: "end", entityType: "leadership", entityId: id, chapterId: a.chapter_id, subChapterId: a.sub_chapter_id, summary: `Ended ${info?.volunteer}'s management role as ${info?.role}` });
   } else {
     const start = d.start_date ?? a.start_date;
     if (a.end_date && a.end_date < start) throw new ApiError(422, "Start date cannot be after the end date.", { start_date: "After end date" });
     await query("UPDATE leadership_assignments SET start_date = $2, notes = $3 WHERE id = $1", [id, start, d.notes]);
-    await audit(user, { action: "update", entityType: "leadership", entityId: id, chapterId: a.chapter_id, subChapterId: a.sub_chapter_id, summary: `Updated ${info?.volunteer}'s ${info?.role} assignment` });
+    await audit(user, { action: "update", entityType: "leadership", entityId: id, chapterId: a.chapter_id, subChapterId: a.sub_chapter_id, summary: `Updated ${info?.volunteer}'s ${info?.role} management role` });
   }
   return { ok: true };
 });
@@ -33,7 +33,7 @@ export const PATCH = routeWithId(async ({ req, user, id }) => {
 // Removes an assignment entered by mistake. To record that someone stepped down, end the role instead.
 export const DELETE = routeWithId(async ({ user, id }) => {
   const a = await getAssignment(id);
-  if (!a) throw notFound("Leadership assignment");
+  if (!a) throw notFound("Management role");
   if (!canManageUnit(user, a.chapter_id, a.sub_chapter_id)) throw forbidden();
   await transaction(async (client) => {
     const { rows } = await client.query<{ volunteer: string; role: string }>(
@@ -42,8 +42,8 @@ export const DELETE = routeWithId(async ({ user, id }) => {
         RETURNING v.full_name AS volunteer, r.name AS role`,
       [id],
     );
-    if (!rows[0]) throw notFound("Leadership assignment");
-    await audit(user, { action: "delete", entityType: "leadership", entityId: id, chapterId: a.chapter_id, subChapterId: a.sub_chapter_id, summary: `Deleted ${rows[0].volunteer}'s ${rows[0].role} assignment (${a.start_date} – ${a.end_date ?? "present"})` }, client);
+    if (!rows[0]) throw notFound("Management role");
+    await audit(user, { action: "delete", entityType: "leadership", entityId: id, chapterId: a.chapter_id, subChapterId: a.sub_chapter_id, summary: `Deleted ${rows[0].volunteer}'s ${rows[0].role} management role (${a.start_date} – ${a.end_date ?? "present"})` }, client);
   });
   return { ok: true };
 });

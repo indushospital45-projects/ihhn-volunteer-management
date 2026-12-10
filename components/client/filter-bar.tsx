@@ -1,7 +1,8 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
+import clsx from "clsx";
 
 export interface FilterOption {
   value: string;
@@ -13,7 +14,11 @@ export interface FilterOption {
 export interface FilterField {
   name: string;
   label: string;
-  type: "select" | "text" | "date";
+  /**
+   * "combobox": a select with a search box, for long option lists.
+   * "multiselect": several options at once, stored comma-separated in the URL (?category=a,b).
+   */
+  type: "select" | "text" | "date" | "combobox" | "multiselect";
   options?: FilterOption[];
   /** name of another filter; options are narrowed to those whose parent matches it */
   dependsOn?: string;
@@ -99,6 +104,14 @@ function Inner({ fields }: { fields: FilterField[] }) {
           }
           const parentValue = f.dependsOn ? params.get(f.dependsOn) : null;
           const options = (f.options ?? []).filter((o) => !parentValue || !o.parent || o.parent === parentValue);
+          if (f.type === "multiselect") {
+            const raw = params.get(f.name) ?? "";
+            const chosen = raw ? raw.split(",").filter(Boolean) : [];
+            return <MultiFilter key={f.name} field={f} options={options} value={chosen} onChange={(v) => onSelect(f, v.join(","))} />;
+          }
+          if (f.type === "combobox") {
+            return <ComboFilter key={f.name} field={f} options={options} value={params.get(f.name) ?? ""} onChange={(v) => onSelect(f, v)} />;
+          }
           return (
             <label key={f.name} className="block">
               <span className="sr-only">{f.label}</span>
@@ -138,6 +151,192 @@ function Inner({ fields }: { fields: FilterField[] }) {
         )}
       </div>
     </form>
+  );
+}
+
+const COMBO_MAX = 80;
+
+/** Searchable single-choice filter: a button showing the current choice that opens a search box and a list. */
+function ComboFilter({ field, options, value, onChange }: { field: FilterField; options: FilterOption[]; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  const empty = field.emptyLabel ?? `All ${field.label.toLowerCase()}`;
+  const current = options.find((o) => o.value === value);
+
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+
+  const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = options.filter((o) => terms.every((t) => o.label.toLowerCase().includes(t)));
+  const choose = (v: string) => {
+    setOpen(false);
+    setQ("");
+    if (v !== value) onChange(v);
+  };
+
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={field.label}
+        title={current?.label}
+        className={clsx(
+          "flex w-full items-center gap-2 rounded-xl border bg-white px-3 py-2 text-left text-sm shadow-sm shadow-slate-900/[0.02] transition hover:border-slate-300 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15",
+          current ? "border-brand-300 text-slate-800" : "border-slate-200 text-slate-700",
+        )}
+      >
+        <span className="min-w-0 flex-1 truncate">{current ? current.label : value ? `${field.label}: (not available)` : empty}</span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-30 mt-1.5 w-[min(28rem,90vw)] rounded-xl border border-slate-200/80 bg-white p-1 shadow-xl shadow-slate-900/10">
+          <div className="relative p-1">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+            <input
+              autoFocus
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setOpen(false);
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (matches[0]) choose(matches[0].value);
+                }
+              }}
+              placeholder={field.placeholder ?? `Search ${field.label.toLowerCase()}…`}
+              aria-label={`Search ${field.label.toLowerCase()}`}
+              className="w-full rounded-lg border border-slate-200 py-1.5 pl-9 pr-3 text-sm focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            />
+          </div>
+          <ul role="listbox" className="max-h-72 overflow-y-auto">
+            <li>
+              <button type="button" role="option" aria-selected={!value} onClick={() => choose("")} className={clsx("tap w-full rounded-lg px-3 py-1.5 text-left text-sm", !value ? "bg-brand-50 text-brand-800" : "text-slate-600 hover:bg-slate-50")}>
+                {empty}
+              </button>
+            </li>
+            {matches.slice(0, COMBO_MAX).map((o) => (
+              <li key={o.value}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={o.value === value}
+                  onClick={() => choose(o.value)}
+                  className={clsx("tap w-full rounded-lg px-3 py-1.5 text-left text-sm", o.value === value ? "bg-brand-50 font-medium text-brand-800" : "hover:bg-slate-50")}
+                >
+                  {o.label}
+                </button>
+              </li>
+            ))}
+            {matches.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">{options.length ? `No matches for “${q}”.` : "Nothing to choose from."}</li>}
+            {matches.length > COMBO_MAX && <li className="px-3 py-1 text-xs text-slate-400">{matches.length - COMBO_MAX} more – type to narrow the list.</li>}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Multi-choice filter: a button ("All categories", "Events", "3 categories") that opens a list of checkboxes.
+ * Records matching ANY chosen option are shown. Escape or a click outside closes the list.
+ */
+function MultiFilter({ field, options, value, onChange }: { field: FilterField; options: FilterOption[]; value: string[]; onChange: (v: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const listId = `${field.name}-multi-list`;
+  const empty = field.emptyLabel ?? `All ${field.label.toLowerCase()}`;
+  const chosen = options.filter((o) => value.includes(o.value));
+  const unknown = value.length - chosen.length;
+  const summary =
+    value.length === 0 ? empty : chosen.length === 1 && !unknown ? chosen[0].label : `${value.length} ${field.label.toLowerCase()}`;
+
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+
+  const toggle = (v: string, on: boolean) => {
+    const next = new Set(value);
+    if (on) next.add(v);
+    else next.delete(v);
+    // keep the options' order in the URL
+    onChange(options.map((o) => o.value).filter((x) => next.has(x)));
+  };
+
+  return (
+    <div
+      ref={box}
+      className="relative"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          setOpen(false);
+          button.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-label={`${field.label}: ${summary}`}
+        title={chosen.map((o) => o.label).join(", ") || undefined}
+        className={clsx(
+          "flex w-full items-center gap-2 rounded-xl border bg-white px-3 py-2 text-left text-sm shadow-sm shadow-slate-900/[0.02] transition hover:border-slate-300 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15",
+          value.length ? "border-brand-300 text-slate-800" : "border-slate-200 text-slate-700",
+        )}
+      >
+        <span className="min-w-0 flex-1 truncate">{summary}</span>
+        {value.length > 1 && <span className="rounded-full bg-brand-50 px-1.5 text-xs font-semibold tabular-nums text-brand-700">{value.length}</span>}
+        <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+      </button>
+      {open && (
+        <div id={listId} className="absolute left-0 top-full z-30 mt-1.5 w-[min(24rem,90vw)] rounded-xl border border-slate-200/80 bg-white p-1.5 shadow-xl shadow-slate-900/10">
+          <fieldset>
+            <legend className="sr-only">{field.label} (shows records in any of the chosen options)</legend>
+            <ul className="max-h-80 overflow-y-auto">
+              {options.map((o) => (
+                <li key={o.value}>
+                  <label className="tap flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm hover:bg-slate-50">
+                    <input
+                      type="checkbox"
+                      checked={value.includes(o.value)}
+                      onChange={(e) => toggle(o.value, e.target.checked)}
+                      className="h-4 w-4 shrink-0 rounded border-slate-300 accent-brand-600"
+                    />
+                    <span className={value.includes(o.value) ? "font-medium text-slate-900" : "text-slate-700"}>{o.label}</span>
+                  </label>
+                </li>
+              ))}
+              {options.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">Nothing to choose from.</li>}
+            </ul>
+          </fieldset>
+          <div className="mt-1 flex items-center justify-between border-t border-slate-100 px-2 pt-1.5 text-xs">
+            <span className="text-slate-500">Matches any chosen option</span>
+            <button type="button" onClick={() => onChange([])} disabled={!value.length} className="rounded font-medium text-brand-700 hover:underline disabled:text-slate-400 disabled:no-underline">
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

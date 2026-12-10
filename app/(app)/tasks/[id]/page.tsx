@@ -45,8 +45,8 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
           <Card title="Details">
             <DetailList
               items={[
-                { label: "Main chapter", value: <Link href={`/chapters/${t.chapter_id}`} className="text-brand-700 hover:underline">{t.chapter_name}</Link> },
-                { label: "Sub-chapter", value: t.sub_chapter_id ? <Link href={`/sub-chapters/${t.sub_chapter_id}`} className="text-brand-700 hover:underline">{t.sub_chapter_name}</Link> : "Main chapter level" },
+                { label: "Affiliation", value: <Link href={`/chapters/${t.chapter_id}`} className="text-brand-700 hover:underline">{t.chapter_name}</Link> },
+                { label: "Chapter", value: t.sub_chapter_id ? <Link href={`/sub-chapters/${t.sub_chapter_id}`} className="text-brand-700 hover:underline">{t.sub_chapter_name}</Link> : "Affiliation level" },
                 { label: "Related program", value: t.program_id ? <Link href={`/programs/${t.program_id}`} className="text-brand-700 hover:underline">{t.program_name}</Link> : "—" },
                 {
                   label: "Assigned to",

@@ -8,7 +8,7 @@ const display = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-displa
 
 export const metadata: Metadata = {
   title: { default: "IHHN Volunteer Management", template: "%s · IHHN Volunteers" },
-  description: "Volunteer management for IHHN international chapters and sub-chapters.",
+  description: "Volunteer management for IHHN international affiliations and chapters.",
   robots: { index: false, follow: false },
 };
 

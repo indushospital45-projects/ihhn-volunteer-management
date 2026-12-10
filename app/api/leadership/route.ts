@@ -9,9 +9,9 @@ import { resolveUnit } from "@/lib/data/units";
 export const POST = route(async ({ req, user }) => {
   const d = await parseJson(req, leadershipSchema);
   if (!(await resolveUnit(d.chapter_id, d.sub_chapter_id))) {
-    throw new ApiError(422, "The sub-chapter does not belong to the selected main chapter.", { sub_chapter_id: "Not part of this chapter" });
+    throw new ApiError(422, "The chapter does not belong to the selected affiliation.", { sub_chapter_id: "Not part of this affiliation" });
   }
-  if (!canManageUnit(user, d.chapter_id, d.sub_chapter_id)) throw forbidden("You can only assign leaders within your own chapter or sub-chapter.");
+  if (!canManageUnit(user, d.chapter_id, d.sub_chapter_id)) throw forbidden("You can only assign management roles within your own affiliation or chapter.");
   const problem = await checkAssignmentRules(d);
   if (problem) throw new ApiError(422, problem);
   const id = await transaction(async (client) => {
@@ -28,7 +28,7 @@ export const POST = route(async ({ req, user }) => {
     );
     await audit(
       user,
-      { action: "assign", entityType: "leadership", entityId: row!.id, chapterId: d.chapter_id, subChapterId: d.sub_chapter_id, summary: `Assigned ${info?.volunteer} as ${info?.role}` },
+      { action: "assign", entityType: "leadership", entityId: row!.id, chapterId: d.chapter_id, subChapterId: d.sub_chapter_id, summary: `Assigned management role: ${info?.volunteer} as ${info?.role}` },
       client,
     );
     return row!.id;

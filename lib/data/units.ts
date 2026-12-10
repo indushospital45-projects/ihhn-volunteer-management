@@ -1,5 +1,6 @@
 import "server-only";
 import { query, queryOne, SqlBuilder } from "../db";
+import { MEMBER_COUNT_SQL } from "./unit-members";
 import {
   chapterScopeSql,
   isGlobal,
@@ -20,7 +21,13 @@ export interface ChapterRow {
   sub_chapters: number;
   volunteers: number;
   open_tasks: number;
+  /** events of the affiliation's chapters that the user can see */
+  events: number;
   leads: string | null;
+  /** active affiliation-level Board / Executive / Non-Executive members */
+  board_members: number;
+  executive_members: number;
+  non_executive_members: number;
 }
 
 const LEADS_SQL = (unit: "chapter" | "sub") => `
@@ -39,6 +46,7 @@ export async function listChapters(
   const sub = subChapterScopeSql(user, "s.id", "s.chapter_id", b.p.bind(b));
   const vol = scopeSql(user, "v.chapter_id", "v.sub_chapter_id", b.p.bind(b));
   const tsk = scopeSql(user, "t.chapter_id", "t.sub_chapter_id", b.p.bind(b));
+  const evt = scopeSql(user, "e.chapter_id", "e.sub_chapter_id", b.p.bind(b));
   if (!opts.includeInactive) b.where("c.is_active");
   if (opts.q) {
     const like = b.p(`%${opts.q}%`);
@@ -51,7 +59,11 @@ export async function listChapters(
        (SELECT count(*) FROM sub_chapters s WHERE s.chapter_id = c.id AND s.is_active AND ${sub}) AS sub_chapters,
        (SELECT count(*) FROM volunteers v WHERE v.chapter_id = c.id AND v.status = 'active' AND ${vol}) AS volunteers,
        (SELECT count(*) FROM tasks t WHERE t.chapter_id = c.id AND t.status IN ('todo','in_progress','blocked') AND ${tsk}) AS open_tasks,
-       ${LEADS_SQL("chapter")} AS leads
+       (SELECT count(*) FROM events e WHERE e.chapter_id = c.id AND ${evt}) AS events,
+       ${LEADS_SQL("chapter")} AS leads,
+       ${MEMBER_COUNT_SQL("board", "affiliation")} AS board_members,
+       ${MEMBER_COUNT_SQL("executive", "affiliation")} AS executive_members,
+       ${MEMBER_COUNT_SQL("non_executive", "affiliation")} AS non_executive_members
      FROM chapters c
      ${b.whereSql()}
      ORDER BY c.sort_order, c.name`,
@@ -67,7 +79,10 @@ export async function getChapter(user: SessionUser, id: string): Promise<Chapter
 export interface SubChapterRow {
   id: string;
   name: string;
+  country: string | null;
   city: string | null;
+  region: string | null;
+  whatsapp_group_link: string | null;
   chapter_id: string;
   chapter_name: string;
   description: string | null;
@@ -77,24 +92,35 @@ export interface SubChapterRow {
   is_active: boolean;
   volunteers: number;
   open_tasks: number;
+  events: number;
   leads: string | null;
+  /** active Board / Executive / Non-Executive members (Members tab) */
+  board_members: number;
+  executive_members: number;
+  non_executive_members: number;
 }
 
 export async function listSubChapters(
   user: SessionUser,
-  opts: { chapterId?: string | null; includeInactive?: boolean; id?: string } = {},
+  opts: { chapterId?: string | null; includeInactive?: boolean; id?: string; country?: string | null; region?: string | null } = {},
 ): Promise<SubChapterRow[]> {
   const b = new SqlBuilder();
   b.where(subChapterScopeSql(user, "s.id", "s.chapter_id", b.p.bind(b)));
   if (opts.id) b.where(`s.id = ${b.p(opts.id)}`);
   if (opts.chapterId) b.where(`s.chapter_id = ${b.p(opts.chapterId)}`);
   if (!opts.includeInactive) b.where("s.is_active");
+  if (opts.country) b.where(`lower(s.country) = lower(${b.p(opts.country)})`);
+  if (opts.region) b.where(`lower(s.region) = lower(${b.p(opts.region)})`);
   return query<SubChapterRow>(
-    `SELECT s.id, s.name, s.city, s.chapter_id, c.name AS chapter_name,
+    `SELECT s.id, s.name, s.country, s.city, s.region, s.whatsapp_group_link, s.chapter_id, c.name AS chapter_name,
             s.description, s.email, s.phone, s.established_year, s.is_active,
+       (SELECT count(*) FROM events e WHERE e.sub_chapter_id = s.id) AS events,
        (SELECT count(*) FROM volunteers v WHERE v.sub_chapter_id = s.id AND v.status = 'active') AS volunteers,
        (SELECT count(*) FROM tasks t WHERE t.sub_chapter_id = s.id AND t.status IN ('todo','in_progress','blocked')) AS open_tasks,
-       ${LEADS_SQL("sub")} AS leads
+       ${LEADS_SQL("sub")} AS leads,
+       ${MEMBER_COUNT_SQL("board")} AS board_members,
+       ${MEMBER_COUNT_SQL("executive")} AS executive_members,
+       ${MEMBER_COUNT_SQL("non_executive")} AS non_executive_members
      FROM sub_chapters s JOIN chapters c ON c.id = s.chapter_id
      ${b.whereSql()}
      ORDER BY c.sort_order, c.name, s.name`,
@@ -163,4 +189,21 @@ export async function resolveUnit(
     if (!row) return null;
   }
   return { chapterId, subChapterId };
+}
+
+/** Distinct chapter countries / regions in the user's scope (filter options). */
+export async function chapterPlaceOptions(user: SessionUser): Promise<{ countries: string[]; regions: string[] }> {
+  const b = new SqlBuilder();
+  b.where(subChapterScopeSql(user, "s.id", "s.chapter_id", b.p.bind(b)));
+  const rows = await query<{ kind: string; value: string }>(
+    `SELECT DISTINCT 'country' AS kind, btrim(s.country) AS value FROM sub_chapters s ${b.whereSql()} AND s.country IS NOT NULL
+     UNION
+     SELECT DISTINCT 'region', btrim(s.region) FROM sub_chapters s ${b.whereSql()} AND s.region IS NOT NULL
+     ORDER BY 2`,
+    b.params,
+  );
+  return {
+    countries: rows.filter((r) => r.kind === "country").map((r) => r.value),
+    regions: rows.filter((r) => r.kind === "region").map((r) => r.value),
+  };
 }

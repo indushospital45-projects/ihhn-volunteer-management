@@ -24,10 +24,10 @@ export interface UserInitial {
 
 const ROLE_HELP: Record<Role, string> = {
   super_admin: "Full access including other Super Admins.",
-  global_admin: "Manages all chapters, data, programs, settings and users (except Super Admins).",
-  chapter_lead: "Manages the selected main chapter(s) and all their sub-chapters.",
-  sub_chapter_lead: "Manages only the selected sub-chapter(s).",
-  viewer: "Read-only. Leave scope empty to view everything, or limit to chapters / sub-chapters.",
+  global_admin: "Manages all affiliations, data, programs, settings and users (except Super Admins).",
+  chapter_lead: "Manages the selected affiliations and all their chapters.",
+  sub_chapter_lead: "Manages only the selected chapter(s).",
+  viewer: "Read-only. Leave scope empty to view everything, or limit to affiliations / chapters.",
 };
 
 function TempPasswordNotice({ email, password, onClose }: { email: string; password: string; onClose: () => void }) {
@@ -113,7 +113,7 @@ export function UserForm({ initial, units, canCreateSuper, isSelf, returnTo }: {
         </Select>
       </Field>
       {showChapters && (
-        <Field label={role === "viewer" ? "Limit to main chapters (optional)" : "Main chapters"} required={role === "chapter_lead"} error={fieldErrors.chapter_ids}>
+        <Field label={role === "viewer" ? "Limit to affiliations (optional)" : "Affiliations"} required={role === "chapter_lead"} error={fieldErrors.chapter_ids}>
           <div className="grid max-h-72 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
             {units.chapters.map((c) => (
               <label key={c.id} className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-sm hover:bg-slate-50">
@@ -125,7 +125,7 @@ export function UserForm({ initial, units, canCreateSuper, isSelf, returnTo }: {
         </Field>
       )}
       {showSubs && (
-        <Field label={role === "viewer" ? "Limit to sub-chapters (optional)" : "Sub-chapters"} required={role === "sub_chapter_lead"} error={fieldErrors.sub_chapter_ids}>
+        <Field label={role === "viewer" ? "Limit to chapters (optional)" : "Chapters"} required={role === "sub_chapter_lead"} error={fieldErrors.sub_chapter_ids}>
           <div className="grid max-h-72 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
             {units.subChapters.map((s) => (
               <label key={s.id} className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-sm hover:bg-slate-50">

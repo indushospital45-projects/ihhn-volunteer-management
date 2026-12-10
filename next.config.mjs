@@ -19,6 +19,9 @@ const nextConfig = {
     return [
       { source: "/countries", destination: "/chapters", permanent: false },
       { source: "/countries/:path*", destination: "/chapters", permanent: false },
+      // "Leadership" was renamed "Management" (labels only; database tables and /api/leadership are unchanged).
+      { source: "/leadership", destination: "/management", permanent: false },
+      { source: "/leadership/:path*", destination: "/management/:path*", permanent: false },
     ];
   },
 };

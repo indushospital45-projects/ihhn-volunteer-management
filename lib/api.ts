@@ -32,7 +32,7 @@ function pgMessage(err: { code?: string; constraint?: string; message?: string; 
     case "23001": // ON DELETE RESTRICT
       return new ApiError(409, "This record is linked to other records and cannot be changed this way.");
     case "23514":
-      return new ApiError(400, err.message?.includes("does not belong") ? "The sub-chapter does not belong to the selected main chapter." : "Some values are not allowed.");
+      return new ApiError(400, err.message?.includes("does not belong") ? "The chapter does not belong to the selected affiliation." : "Some values are not allowed.");
     case "22P02":
       return new ApiError(400, "Invalid identifier.");
     default:

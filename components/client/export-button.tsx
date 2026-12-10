@@ -9,6 +9,9 @@ interface ExportPayload {
   columns: { key: string; label: string }[];
   rows: Record<string, unknown>[];
   fileName: string;
+  sheetName?: string;
+  /** further sheets (Excel) or sections after a blank line (CSV) */
+  extraSheets?: { name: string; columns: { key: string; label: string }[]; rows: Record<string, unknown>[] }[];
 }
 
 function toCell(v: unknown): string | number {
@@ -21,13 +24,19 @@ function toCell(v: unknown): string | number {
 export async function downloadExport(entity: string, query: string, format: "csv" | "xlsx"): Promise<string | null> {
   const res = await api<ExportPayload>(`/api/export/${entity}${query ? `?${query}` : ""}`);
   if (!res.ok) return res.error;
-  const { columns, rows, fileName } = res.data;
+  const { columns, rows, fileName, sheetName, extraSheets = [] } = res.data;
   const XLSX = await import("xlsx");
-  const aoa = [columns.map((c) => c.label), ...rows.map((r) => columns.map((c) => toCell(r[c.key])))];
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws["!cols"] = columns.map((c) => ({ wch: Math.min(40, Math.max(10, c.label.length + 2)) }));
+  const toAoa = (cols: { key: string; label: string }[], data: Record<string, unknown>[]) => [cols.map((c) => c.label), ...data.map((r) => cols.map((c) => toCell(r[c.key])))];
+  const sheet = (cols: { key: string; label: string }[], data: Record<string, unknown>[]) => {
+    const s = XLSX.utils.aoa_to_sheet(toAoa(cols, data));
+    s["!cols"] = cols.map((c) => ({ wch: Math.min(40, Math.max(10, c.label.length + 2)) }));
+    return s;
+  };
+  const ws = sheet(columns, rows);
   if (format === "csv") {
-    const csv = XLSX.utils.sheet_to_csv(ws);
+    // extra sheets follow as their own sections: a blank line, a title line, then their header and rows
+    const sections = extraSheets.map((x) => `\n${x.name}\n${XLSX.utils.sheet_to_csv(sheet(x.columns, x.rows))}`);
+    const csv = [XLSX.utils.sheet_to_csv(ws), ...sections].join("\n");
     const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -36,7 +45,8 @@ export async function downloadExport(entity: string, query: string, format: "csv
     URL.revokeObjectURL(a.href);
   } else {
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, entity.slice(0, 30));
+    XLSX.utils.book_append_sheet(wb, ws, (sheetName ?? entity).slice(0, 30));
+    for (const x of extraSheets) XLSX.utils.book_append_sheet(wb, sheet(x.columns, x.rows), x.name.slice(0, 30));
     XLSX.writeFile(wb, `${fileName}.xlsx`);
   }
   return null;

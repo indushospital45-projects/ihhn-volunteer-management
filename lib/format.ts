@@ -49,3 +49,9 @@ export function safeReturnTo(value: string | string[] | null | undefined): strin
   if (!v || !v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\") || v.length > 500) return null;
   return v;
 }
+
+/** "01 Jan 2027 – 31 Mar 2027", "01 Jan 2027 – ongoing", or "—" without a start date. */
+export function formatPeriod(start: string | null | undefined, end: string | null | undefined): string {
+  if (!start) return "—";
+  return `${formatDate(start)} – ${end ? formatDate(end) : "ongoing"}`;
+}

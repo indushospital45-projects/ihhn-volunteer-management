@@ -44,7 +44,7 @@ export default async function UsersPage() {
                   <div className="text-xs text-slate-500">{u.email}</div>
                 </Td>
                 <Td>{ROLE_LABELS[u.role]}</Td>
-                <Td className="max-w-xs text-xs">{u.role === "super_admin" || u.role === "global_admin" ? "All chapters" : u.scope_label ?? (u.role === "viewer" ? "All chapters (read-only)" : <span className="text-red-600">No scope assigned</span>)}</Td>
+                <Td className="max-w-xs text-xs">{u.role === "super_admin" || u.role === "global_admin" ? "All affiliations" : u.scope_label ?? (u.role === "viewer" ? "All affiliations (read-only)" : <span className="text-red-600">No scope assigned</span>)}</Td>
                 <Td className="whitespace-nowrap text-xs">{u.last_login_at ? formatDateTime(u.last_login_at) : "Never"}</Td>
                 <Td>
                   <div className="flex flex-wrap gap-1">

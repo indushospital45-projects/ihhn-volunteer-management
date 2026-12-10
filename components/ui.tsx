@@ -96,7 +96,44 @@ const BADGE_TONES = {
   red: "bg-rose-50 text-rose-700 ring-rose-600/15",
   blue: "bg-brand-50 text-brand-700 ring-brand-600/15",
   purple: "bg-violet-50 text-violet-700 ring-violet-600/15",
+  teal: "bg-teal-50 text-teal-700 ring-teal-600/20",
 } as const;
+
+/** A program's duration: "3 months" / "6 months" / "12 months". */
+export function DurationBadge({ months }: { months: number }) {
+  return <Badge tone="purple">{months} month{months === 1 ? "" : "s"}</Badge>;
+}
+
+/** Work-area badges (teal). Shows the first `max` and a "+n" badge for the rest. */
+export function WorkAreaBadges({ areas, max, empty }: { areas: { id: string; name: string; is_active?: boolean }[]; max?: number; empty?: ReactNode }) {
+  if (!areas.length) return <>{empty ?? null}</>;
+  const shown = max ? areas.slice(0, max) : areas;
+  const rest = areas.length - shown.length;
+  return (
+    <span className="inline-flex flex-wrap gap-1">
+      {shown.map((a) => (
+        <span key={a.id} title={a.is_active === false ? "Deactivated work area" : undefined}>
+          <Badge tone="teal">{a.name}{a.is_active === false ? " (inactive)" : ""}</Badge>
+        </span>
+      ))}
+      {rest > 0 && <span title={areas.slice(shown.length).map((a) => a.name).join(", ")}><Badge>+{rest}</Badge></span>}
+    </span>
+  );
+}
+
+/** Thin horizontal progress bar with the percentage. */
+export function ProgressBar({ value, tone = "brand", showLabel = true }: { value: number; tone?: "brand" | "good" | "warn" | "bad"; showLabel?: boolean }) {
+  const v = Math.max(0, Math.min(100, Math.round(value)));
+  const bar = tone === "good" ? "bg-emerald-500" : tone === "warn" ? "bg-amber-500" : tone === "bad" ? "bg-rose-500" : "bg-brand-500";
+  return (
+    <span className="flex items-center gap-2" role="progressbar" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}>
+      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+        <span className={cn("block h-full rounded-full transition-all", bar)} style={{ width: `${v}%` }} />
+      </span>
+      {showLabel && <span className="w-9 shrink-0 text-right text-xs tabular-nums text-slate-500">{v}%</span>}
+    </span>
+  );
+}
 
 export function Badge({ children, tone = "gray" }: { children: ReactNode; tone?: keyof typeof BADGE_TONES }) {
   return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", BADGE_TONES[tone])}>{children}</span>;
@@ -117,6 +154,7 @@ export function StatusBadge({ status }: { status: string }) {
     overdue: ["Overdue", "red"],
     planned: ["Planned", "purple"],
     paused: ["Paused", "orange"],
+    skipped: ["Skipped", "gray"],
     low: ["Low", "gray"],
     medium: ["Medium", "blue"],
     high: ["High", "orange"],
@@ -191,7 +229,8 @@ export function LinkButton({
 }
 
 /** Link-based tabs (state lives in the URL). */
-export function Tabs({ tabs, active }: { tabs: { key: string; label: string; href: string; count?: number }[]; active: string }) {
+/** `detail`: optional short text after the label, e.g. "Board 5 · Executive 8 · Non-Executive 14". */
+export function Tabs({ tabs, active }: { tabs: { key: string; label: string; href: string; count?: number; detail?: string }[]; active: string }) {
   return (
     <div className="mb-5 overflow-x-auto">
       <nav className="inline-flex gap-1 rounded-xl border border-slate-200/80 bg-white p-1 shadow-card" aria-label="Tabs">
@@ -207,6 +246,7 @@ export function Tabs({ tabs, active }: { tabs: { key: string; label: string; hre
             )}
           >
             {t.label}
+            {t.detail && <span className={cn("ml-1.5 text-xs font-normal", t.key === active ? "text-white/85" : "text-slate-400")}>{t.detail}</span>}
             {typeof t.count === "number" && <span className={cn("ml-1.5 rounded-full px-1.5 text-xs", t.key === active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600")}>{t.count}</span>}
           </Link>
         ))}

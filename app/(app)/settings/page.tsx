@@ -1,14 +1,21 @@
+import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { canManageReference, isGlobal, ROLE_LABELS } from "@/lib/permissions";
 import { getAgeGroups } from "@/lib/data/analytics";
 import { listRoles } from "@/lib/data/leadership";
+import { listWorkAreas } from "@/lib/data/work-areas";
+import { listSupportAreas } from "@/lib/data/support-areas";
+import { listVolunteerCategories } from "@/lib/data/volunteer-categories";
+import { CategoryIconCircle } from "@/components/category-chips";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { query, queryOne, SqlBuilder } from "@/lib/db";
 import { ROLE_LEVEL_LABELS, type RoleLevel } from "@/lib/constants";
 import { formatDateTime } from "@/lib/format";
 import { enumParam, qs, strParam } from "@/lib/page-helpers";
-import { Badge, Card, DetailList, PageHeader, Pagination, Table, Tabs, Td, Th } from "@/components/ui";
+import { Badge, Card, DetailList, EmptyState, PageHeader, Pagination, Table, Tabs, Td, Th } from "@/components/ui";
 import { ChangePasswordForm } from "@/components/client/change-password-form";
-import { AgeGroupsForm, LogoForm } from "@/components/forms/settings-forms";
+import { AgeGroupsForm, LogoForm, SupportContactForm } from "@/components/forms/settings-forms";
+import { getSupportContact } from "@/lib/support-contact";
 import { EditLink } from "@/components/client/edit-link";
 import { getLogoUrl } from "@/lib/branding";
 import { ActionButton, DeleteButton } from "@/components/client/action-button";
@@ -16,12 +23,20 @@ import { FilterBar } from "@/components/client/filter-bar";
 
 export const metadata = { title: "Settings" };
 
+/** Audit record types as people see them ("leadership" is shown as "management"). */
+function typeLabel(t: string): string {
+  const names: Record<string, string> = { leadership: "management role", leadership_role: "management role type", program_plan: "program plan", work_area: "work area", support_area: "support area", volunteer_category: "volunteer category", chapter: "affiliation", sub_chapter: "chapter", chapter_member: "chapter member", affiliation_member: "affiliation member", board_member: "board member" };
+  return names[t] ?? t.replace(/_/g, " ").replace(/-/g, " ");
+}
+
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const user = await requireUser();
   const admin = canManageReference(user);
-  type SettingsTab = "profile" | "branding" | "age" | "roles" | "audit" | "system";
-  const tabs: readonly SettingsTab[] = admin ? ["profile", "branding", "age", "roles", "audit", "system"] : ["profile"];
+  type SettingsTab = "profile" | "branding" | "age" | "roles" | "work-areas" | "volunteer-categories" | "support-areas" | "help" | "audit" | "system";
+  const tabs: readonly SettingsTab[] = admin
+    ? ["profile", "branding", "age", "roles", "work-areas", "volunteer-categories", "support-areas", "help", "audit", "system"]
+    : ["profile"];
   const tab = enumParam(sp.tab, tabs) ?? "profile";
 
   let content: React.ReactNode = null;
@@ -42,6 +57,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <LogoForm current={await getLogoUrl()} />
       </Card>
     );
+  } else if (tab === "help") {
+    content = (
+      <Card title="Contact support (Help page)" className="max-w-2xl">
+        <p className="mb-4 text-sm text-slate-600">
+          Everyone sees these details in the “Contact support” box on the <Link href="/help" className="text-brand-700 hover:underline">Help page</Link>.
+        </p>
+        <SupportContactForm initial={await getSupportContact()} />
+      </Card>
+    );
   } else if (tab === "age") {
     content = (
       <Card title="Age groups for analytics" className="max-w-2xl">
@@ -51,7 +75,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   } else if (tab === "roles") {
     const roles = await listRoles(true);
     content = (
-      <Card title="Leadership roles" actions={<EditLink href="/settings/roles/new" create label="Add role" />}>
+      <Card title="Management roles" actions={<EditLink href="/settings/roles/new" create label="Add role" />}>
         <Table>
           <thead><tr><Th>Role</Th><Th>Applies to</Th><Th>Max active per unit</Th><Th className="text-right">Active holders</Th><Th>Status</Th><Th className="text-right"> </Th></tr></thead>
           <tbody className="divide-y divide-slate-100">
@@ -68,7 +92,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     <ActionButton url={`/api/leadership-roles/${r.id}`} body={{ is_active: !r.is_active }} variant="ghost" size="sm" label={r.is_active ? "Retire" : "Restore"} success="Role updated" />
                     <DeleteButton
                       url={`/api/leadership-roles/${r.id}`}
-                      what="leadership role"
+                      what="management role"
                       name={r.name}
                       iconOnly
                       deactivate={r.is_active ? { url: `/api/leadership-roles/${r.id}`, body: { is_active: false }, label: "Retire instead", success: "Role retired" } : undefined}
@@ -80,6 +104,177 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </tbody>
         </Table>
         <p className="mt-3 text-xs text-slate-500">Retired roles cannot be newly assigned; existing assignments and history are kept.</p>
+      </Card>
+    );
+  } else if (tab === "work-areas") {
+    const areas = await listWorkAreas(true);
+    content = (
+      <Card title="Work areas" actions={<EditLink href="/settings/work-areas/new" create label="Add work area" />}>
+        <p className="mb-3 text-sm text-slate-600">
+          The areas a program can cover (for example ticketing or mobilization). Programs select them with check boxes, and people tagged in a
+          program&apos;s plan can be given one or more of the program&apos;s work areas.
+        </p>
+        {areas.length === 0 ? (
+          <EmptyState title="No work areas yet" description="Add the areas your programs cover." action={<EditLink href="/settings/work-areas/new" create label="Add work area" />} />
+        ) : (
+          <Table>
+            <thead><tr><Th>Order</Th><Th>Work area</Th><Th className="text-right">Programs</Th><Th className="text-right">Plan activities</Th><Th>Status</Th><Th className="text-right"> </Th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {areas.map((w, i) => (
+                <tr key={w.id} className={w.is_active ? "hover:bg-slate-50/70" : "bg-slate-50/60 text-slate-500"}>
+                  <Td>
+                    <div className="flex gap-1">
+                      <ActionButton url={`/api/work-areas/${w.id}`} body={{ move: "up" }} variant="ghost" size="sm" label={<ArrowUp className="h-4 w-4" aria-label="Move up" />} success="Order updated" disabled={i === 0} />
+                      <ActionButton url={`/api/work-areas/${w.id}`} body={{ move: "down" }} variant="ghost" size="sm" label={<ArrowDown className="h-4 w-4" aria-label="Move down" />} success="Order updated" disabled={i === areas.length - 1} />
+                    </div>
+                  </Td>
+                  <Td className="font-medium">{w.name}</Td>
+                  <Td className="text-right tabular-nums">{w.programs}</Td>
+                  <Td className="text-right tabular-nums">{w.activities}</Td>
+                  <Td>{w.is_active ? <Badge tone="green">Active</Badge> : <Badge>Deactivated</Badge>}</Td>
+                  <Td className="text-right">
+                    <div className="flex justify-end gap-1">
+                      <EditLink href={`/settings/work-areas/${w.id}/edit`} label="Rename" />
+                      <ActionButton
+                        url={`/api/work-areas/${w.id}`}
+                        body={{ is_active: !w.is_active }}
+                        variant="ghost"
+                        size="sm"
+                        label={w.is_active ? "Deactivate" : "Reactivate"}
+                        success={w.is_active ? "Work area deactivated" : "Work area reactivated"}
+                        confirm={w.is_active ? { title: `Deactivate ${w.name}?`, message: "It stays on the programs and plan activities that already use it, but cannot be newly selected.", confirmLabel: "Deactivate", danger: true } : undefined}
+                      />
+                      <DeleteButton
+                        url={`/api/work-areas/${w.id}`}
+                        what="work area"
+                        name={w.name}
+                        iconOnly
+                        deactivate={w.is_active ? { url: `/api/work-areas/${w.id}`, body: { is_active: false }, label: "Deactivate instead", success: "Work area deactivated" } : undefined}
+                      />
+                    </div>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        <p className="mt-3 text-xs text-slate-500">Deactivated work areas stay on existing programs and plans but cannot be newly selected. A work area can be deleted only while nothing uses it.</p>
+      </Card>
+    );
+  } else if (tab === "volunteer-categories") {
+    const cats = await listVolunteerCategories(true);
+    content = (
+      <Card title="Volunteer categories" actions={<EditLink href="/settings/volunteer-categories/new" create label="Add category" />}>
+        <p className="mb-3 text-sm text-slate-600">
+          The choices of the Volunteer Categories section, the first section of the volunteer form, in this order. Volunteers choose one or more.
+        </p>
+        <Table>
+          <thead><tr><Th>Order</Th><Th>Category</Th><Th className="text-right">Volunteers</Th><Th>Status</Th><Th className="text-right"> </Th></tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {cats.map((c, i) => (
+              <tr key={c.id} className={c.is_active ? "hover:bg-slate-50/70" : "bg-slate-50/60 text-slate-500"}>
+                <Td>
+                  <div className="flex gap-1">
+                    <ActionButton url={`/api/volunteer-categories/${c.id}`} body={{ move: "up" }} variant="ghost" size="sm" label={<ArrowUp className="h-4 w-4" aria-label={`Move ${c.name} up`} />} success="Order updated" disabled={i === 0} />
+                    <ActionButton url={`/api/volunteer-categories/${c.id}`} body={{ move: "down" }} variant="ghost" size="sm" label={<ArrowDown className="h-4 w-4" aria-label={`Move ${c.name} down`} />} success="Order updated" disabled={i === cats.length - 1} />
+                  </div>
+                </Td>
+                <Td>
+                  <div className="flex items-start gap-3">
+                    <CategoryIconCircle icon={c.icon} colour={c.colour} size="sm" className={c.is_active ? undefined : "opacity-50"} />
+                    <div className="min-w-0">
+                      <div className="font-medium">{c.name}</div>
+                      {c.description && <div className="text-xs text-slate-500">{c.description}</div>}
+                    </div>
+                  </div>
+                </Td>
+                <Td className="text-right tabular-nums">
+                  {c.volunteers ? <Link href={`/volunteers?category=${c.id}`} className="text-brand-700 hover:underline">{c.volunteers}</Link> : 0}
+                </Td>
+                <Td>{c.is_active ? <Badge tone="green">Active</Badge> : <Badge>Deactivated</Badge>}</Td>
+                <Td className="text-right">
+                  <div className="flex justify-end gap-1">
+                    <EditLink href={`/settings/volunteer-categories/${c.id}/edit`} label="Edit" />
+                    <ActionButton
+                      url={`/api/volunteer-categories/${c.id}`}
+                      body={{ is_active: !c.is_active }}
+                      variant="ghost"
+                      size="sm"
+                      label={c.is_active ? "Deactivate" : "Reactivate"}
+                      success={c.is_active ? "Category deactivated" : "Category reactivated"}
+                      confirm={c.is_active ? { title: `Deactivate ${c.name}?`, message: "Volunteers in this category keep it, but it can no longer be newly chosen.", confirmLabel: "Deactivate", danger: true } : undefined}
+                    />
+                    <DeleteButton
+                      url={`/api/volunteer-categories/${c.id}`}
+                      what="volunteer category"
+                      name={c.name}
+                      iconOnly
+                      deactivate={c.is_active ? { url: `/api/volunteer-categories/${c.id}`, body: { is_active: false }, label: "Deactivate instead", success: "Category deactivated" } : undefined}
+                    />
+                  </div>
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+        {cats.length === 0 && <EmptyState title="No volunteer categories yet" description="Add the first one with Add category." />}
+        <p className="mt-3 text-xs text-slate-500">Deactivated categories stay on the volunteers who have them but cannot be newly chosen. A category can be deleted only while no volunteer has it.</p>
+      </Card>
+    );
+  } else if (tab === "support-areas") {
+    const areas = await listSupportAreas(true);
+    content = (
+      <Card title="Support areas" actions={<EditLink href="/settings/support-areas/new" create label="Add support area" />}>
+        <p className="mb-3 text-sm text-slate-600">
+          The options of &ldquo;Which area would you like to support?&rdquo; on the volunteer form, in this order. The option marked
+          <Badge tone="blue">Other</Badge> asks the volunteer to describe their area; it can be renamed but not deactivated or deleted.
+        </p>
+        <Table>
+          <thead><tr><Th>Order</Th><Th>Option</Th><Th className="text-right">Volunteers</Th><Th>Status</Th><Th className="text-right"> </Th></tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {areas.map((a, i) => (
+              <tr key={a.id} className={a.is_active ? "hover:bg-slate-50/70" : "bg-slate-50/60 text-slate-500"}>
+                <Td>
+                  <div className="flex gap-1">
+                    <ActionButton url={`/api/support-areas/${a.id}`} body={{ move: "up" }} variant="ghost" size="sm" label={<ArrowUp className="h-4 w-4" aria-label="Move up" />} success="Order updated" disabled={i === 0} />
+                    <ActionButton url={`/api/support-areas/${a.id}`} body={{ move: "down" }} variant="ghost" size="sm" label={<ArrowDown className="h-4 w-4" aria-label="Move down" />} success="Order updated" disabled={i === areas.length - 1} />
+                  </div>
+                </Td>
+                <Td className="font-medium">
+                  {a.name} {a.is_other && <Badge tone="blue">Other</Badge>}
+                </Td>
+                <Td className="text-right tabular-nums">{a.volunteers}</Td>
+                <Td>{a.is_active ? <Badge tone="green">Active</Badge> : <Badge>Deactivated</Badge>}</Td>
+                <Td className="text-right">
+                  <div className="flex justify-end gap-1">
+                    <EditLink href={`/settings/support-areas/${a.id}/edit`} label="Rename" />
+                    {!a.is_other && (
+                      <>
+                        <ActionButton
+                          url={`/api/support-areas/${a.id}`}
+                          body={{ is_active: !a.is_active }}
+                          variant="ghost"
+                          size="sm"
+                          label={a.is_active ? "Deactivate" : "Reactivate"}
+                          success={a.is_active ? "Support area deactivated" : "Support area reactivated"}
+                          confirm={a.is_active ? { title: `Deactivate ${a.name}?`, message: "Volunteers who chose it keep it, but it can no longer be newly selected.", confirmLabel: "Deactivate", danger: true } : undefined}
+                        />
+                        <DeleteButton
+                          url={`/api/support-areas/${a.id}`}
+                          what="support area"
+                          name={a.name}
+                          iconOnly
+                          deactivate={a.is_active ? { url: `/api/support-areas/${a.id}`, body: { is_active: false }, label: "Deactivate instead", success: "Support area deactivated" } : undefined}
+                        />
+                      </>
+                    )}
+                  </div>
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+        <p className="mt-3 text-xs text-slate-500">Deactivated options stay on the volunteers who chose them but cannot be newly selected. An option can be deleted only while no volunteer has it.</p>
       </Card>
     );
   } else if (tab === "audit") {
@@ -98,7 +293,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     const types = await query<{ entity_type: string }>("SELECT DISTINCT entity_type FROM audit_logs ORDER BY 1");
     content = (
       <>
-        <FilterBar fields={[{ name: "q", label: "Search", type: "text", placeholder: "Search summary or user…" }, { name: "type", label: "Record types", type: "select", options: types.map((t) => ({ value: t.entity_type, label: t.entity_type.replace(/_/g, " ") })) }]} />
+        <FilterBar fields={[{ name: "q", label: "Search", type: "text", placeholder: "Search summary or user…" }, { name: "type", label: "Record types", type: "select", options: types.map((t) => ({ value: t.entity_type, label: typeLabel(t.entity_type) })) }]} />
         <Table>
           <thead><tr><Th>When</Th><Th>User</Th><Th>Action</Th><Th>Summary</Th></tr></thead>
           <tbody className="divide-y divide-slate-100">
@@ -106,7 +301,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <tr key={r.id}>
                 <Td className="whitespace-nowrap text-xs">{formatDateTime(r.created_at)}</Td>
                 <Td className="text-xs">{r.user_email ?? "—"}</Td>
-                <Td><Badge>{r.action}</Badge> <span className="text-xs text-slate-500">{r.entity_type.replace(/_/g, " ")}</span></Td>
+                <Td><Badge>{r.action}</Badge> <span className="text-xs text-slate-500">{typeLabel(r.entity_type)}</span></Td>
                 <Td>
                   {r.summary}
                   {r.changes && Object.keys(r.changes).length > 0 && (
@@ -145,7 +340,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </Card>
         <Card title="AI assistant (optional, future phase)">
           <p className="text-sm text-slate-600">
-            The system is ready for an optional AI assistant that answers questions such as “Who leads the Houston sub-chapter?” using only the records the signed-in user is allowed to see.
+            The system is ready for an optional AI assistant that answers questions such as “Who leads the Houston chapter?” using only the records the signed-in user is allowed to see.
             It is not enabled. The core system works fully without any AI service or API key. See <code>docs/AI-ASSISTANT.md</code> for the plan.
           </p>
         </Card>
@@ -153,7 +348,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     );
   }
 
-  const labels: Record<string, string> = { profile: "Profile & password", branding: "Branding", age: "Age groups", roles: "Leadership roles", audit: "Audit log", system: "System" };
+  const labels: Record<string, string> = { profile: "Profile & password", branding: "Branding", age: "Age groups", roles: "Management roles", "work-areas": "Work areas", "volunteer-categories": "Volunteer categories", "support-areas": "Support areas", help: "Help & support", audit: "Audit log", system: "System" };
   return (
     <>
       <PageHeader title="Settings" description={isGlobal(user) ? "Your account and organisation-wide configuration." : "Your account."} />

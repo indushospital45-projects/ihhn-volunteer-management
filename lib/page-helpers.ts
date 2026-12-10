@@ -13,6 +13,14 @@ export function uuidParam(v: string | string[] | undefined): string | null {
   return s && UUID_RE.test(s) ? s : null;
 }
 
+/** Reads a comma-separated list of UUIDs (multi-select filters such as ?category=a,b); invalid items are ignored. */
+export function uuidListParam(v: string | string[] | null | undefined, max = 50): string[] | null {
+  const s = Array.isArray(v) ? v.join(",") : v;
+  if (!s) return null;
+  const ids = Array.from(new Set(s.split(",").map((x) => x.trim()).filter((x) => UUID_RE.test(x)))).slice(0, max);
+  return ids.length ? ids : null;
+}
+
 export function strParam(v: string | string[] | undefined, max = 100): string | null {
   const s = Array.isArray(v) ? v[0] : v;
   return s ? s.slice(0, max) : null;

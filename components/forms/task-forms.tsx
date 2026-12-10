@@ -106,7 +106,7 @@ export function TaskForm({
         <h2 className="mb-1 text-sm font-semibold text-slate-700">Assigned volunteers</h2>
         <p className="mb-3 text-xs text-slate-500">Only active members of the selected unit are listed.{f.errors.assignee_ids && <span className="ml-1 font-medium text-red-600">{f.errors.assignee_ids}</span>}</p>
         {!f.values.chapter_id ? (
-          <p className="text-sm text-slate-500">Select a main chapter first.</p>
+          <p className="text-sm text-slate-500">Select an affiliation first.</p>
         ) : eligible.length === 0 ? (
           <p className="text-sm text-slate-500">No volunteers in this unit yet. You can save the task unassigned.</p>
         ) : (

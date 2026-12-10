@@ -18,6 +18,8 @@ export function ActionButton({
   variant = "secondary",
   size,
   redirectTo,
+  disabled,
+  className,
 }: {
   url: string;
   method?: "POST" | "PATCH" | "PUT" | "DELETE";
@@ -28,6 +30,8 @@ export function ActionButton({
   variant?: "primary" | "secondary" | "danger" | "ghost";
   size?: "sm" | "md";
   redirectTo?: string;
+  disabled?: boolean;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,7 +51,7 @@ export function ActionButton({
 
   return (
     <>
-      <Button variant={variant} size={size} loading={busy && !confirm} onClick={() => (confirm ? setOpen(true) : run())}>
+      <Button variant={variant} size={size} className={className} loading={busy && !confirm} disabled={disabled} onClick={() => (confirm ? setOpen(true) : run())}>
         {label}
       </Button>
       {confirm && (

@@ -6,7 +6,7 @@ export interface UnitOptionsProps {
   subChapters: { id: string; name: string; chapter_id: string }[];
 }
 
-/** Main chapter + sub-chapter selects; the sub-chapter list follows the chosen chapter. */
+/** Affiliation + Chapter selects (tables chapters / sub_chapters); the chapter list follows the chosen affiliation. */
 export function UnitFields({
   options,
   chapterId,
@@ -14,7 +14,7 @@ export function UnitFields({
   onChange,
   errors,
   subRequired,
-  subLabel = "Sub-chapter",
+  subLabel = "Chapter",
   disabled,
 }: {
   options: UnitOptionsProps;
@@ -29,7 +29,7 @@ export function UnitFields({
   const subs = options.subChapters.filter((s) => s.chapter_id === chapterId);
   return (
     <>
-      <Field label="Main chapter" required error={errors?.chapter_id}>
+      <Field label="Affiliation" required error={errors?.chapter_id}>
         <Select
           value={chapterId}
           disabled={disabled}
@@ -40,7 +40,7 @@ export function UnitFields({
             onChange(next, keep ? subChapterId : "");
           }}
         >
-          <option value="">Select a main chapter…</option>
+          <option value="">Select an affiliation…</option>
           {options.chapters.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -48,9 +48,9 @@ export function UnitFields({
           ))}
         </Select>
       </Field>
-      <Field label={subLabel} required={subRequired} error={errors?.sub_chapter_id} hint={!chapterId ? "Select a main chapter first" : subs.length === 0 ? "This chapter has no sub-chapters" : undefined}>
+      <Field label={subLabel} required={subRequired} error={errors?.sub_chapter_id} hint={!chapterId ? "Select an affiliation first" : subs.length === 0 ? "This affiliation has no chapters" : undefined}>
         <Select value={subChapterId} disabled={disabled || !chapterId} invalid={!!errors?.sub_chapter_id} onChange={(e) => onChange(chapterId, e.target.value)}>
-          <option value="">{subRequired ? "Select a sub-chapter…" : "— Main chapter level (no sub-chapter) —"}</option>
+          <option value="">{subRequired ? "Select a chapter…" : "— Affiliation level (no chapter) —"}</option>
           {subs.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}

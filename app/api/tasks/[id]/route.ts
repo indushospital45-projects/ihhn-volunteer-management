@@ -28,7 +28,7 @@ export const PATCH = routeWithId(async ({ req, user, id }) => {
   const subId = d.sub_chapter_id !== undefined ? d.sub_chapter_id : d.chapter_id && d.chapter_id !== t.chapter_id ? null : t.sub_chapter_id;
   const moving = chapterId !== t.chapter_id || subId !== t.sub_chapter_id;
   if (moving) {
-    if (!(await resolveUnit(chapterId, subId))) throw new ApiError(422, "The sub-chapter does not belong to the selected main chapter.", { sub_chapter_id: "Not part of this chapter" });
+    if (!(await resolveUnit(chapterId, subId))) throw new ApiError(422, "The chapter does not belong to the selected affiliation.", { sub_chapter_id: "Not part of this affiliation" });
     if (!canManageUnit(user, chapterId, subId)) throw forbidden("You cannot move a task to a unit you do not manage.");
     d.chapter_id = chapterId;
     d.sub_chapter_id = subId;

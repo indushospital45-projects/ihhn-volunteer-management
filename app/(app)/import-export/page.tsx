@@ -25,15 +25,15 @@ export default async function ImportExportPage() {
     : [];
   return (
     <>
-      <PageHeader title="Import / Export" description="Bring existing chapter and volunteer spreadsheets into the system, and download filtered data." />
+      <PageHeader title="Import / Export" description="Bring existing affiliation and volunteer spreadsheets into the system, and download filtered data." />
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           {canWrite(user) ? (
             <>
               <Card title="Import from Excel or CSV">
                 <p className="mb-3 text-sm text-slate-600">
-                  Works with the IHHN chapter data-collection workbook: pick a chapter tab, set the header row (6 for the chapter lead, 12 for sub-chapters) and the main chapter is filled in from the tab name.
-                  To record the people as leads, type <b>Chapter Lead</b> or <b>Sub-Chapter Lead</b> in the “Leadership role” field’s same-value box.
+                  Works with the IHHN affiliation data-collection workbook: pick an affiliation tab, set the header row (6 for the affiliation lead, 12 for chapters) and the affiliation is filled in from the tab name.
+                  To record the people as leads, type <b>Affiliation Lead</b> or <b>Chapter Lead</b> in the “Management role” field’s same-value box.
                   Every import is validated first; nothing is saved until you confirm.
                 </p>
                 <TemplateButtons entities={entities} />

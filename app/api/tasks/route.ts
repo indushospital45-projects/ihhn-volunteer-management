@@ -9,8 +9,8 @@ import { checkAssignees } from "@/lib/data/task-rules";
 export const POST = route(async ({ req, user }) => {
   const d = await parseJson(req, taskSchema);
   if (d.start_date && d.due_date && d.due_date < d.start_date) throw new ApiError(422, "Due date cannot be before the start date.", { due_date: "Before start date" });
-  if (!(await resolveUnit(d.chapter_id, d.sub_chapter_id))) throw new ApiError(422, "The sub-chapter does not belong to the selected main chapter.", { sub_chapter_id: "Not part of this chapter" });
-  if (!canManageUnit(user, d.chapter_id, d.sub_chapter_id)) throw forbidden("You can only create tasks for your own chapter or sub-chapter.");
+  if (!(await resolveUnit(d.chapter_id, d.sub_chapter_id))) throw new ApiError(422, "The chapter does not belong to the selected affiliation.", { sub_chapter_id: "Not part of this affiliation" });
+  if (!canManageUnit(user, d.chapter_id, d.sub_chapter_id)) throw forbidden("You can only create tasks for your own affiliation or chapter.");
   const assigneeProblem = await checkAssignees(d.assignee_ids, d.chapter_id, d.sub_chapter_id);
   if (assigneeProblem) throw new ApiError(422, assigneeProblem, { assignee_ids: assigneeProblem });
 

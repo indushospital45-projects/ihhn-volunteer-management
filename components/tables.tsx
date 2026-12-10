@@ -5,11 +5,14 @@ import type { VolunteerListRow } from "@/lib/data/volunteers";
 import type { TaskRow } from "@/lib/data/tasks";
 import type { AssociationRow } from "@/lib/data/programs";
 import { formatDate, formatDateTime, phoneDisplay } from "@/lib/format";
-import { EmptyState, StatusBadge, Table, Td, Th, Badge, LinkButton } from "./ui";
-import { EditLeadershipButton, EndLeadershipButton } from "./forms/leadership-forms";
+import { CardGrid, EmptyState, RecordCard, StatusBadge, Table, Td, Th, Badge, LinkButton } from "./ui";
+import { EndLeadershipButton } from "./forms/leadership-forms";
+import { EditLink as ReturnEditLink } from "./client/edit-link";
 import { EditProgramLinkButton } from "./forms/program-forms";
 import { ActionButton, DeleteButton } from "./client/action-button";
 import { RowLink } from "./client/row-link";
+import { RatingStars } from "./rating";
+import { CategoryChips } from "./category-chips";
 
 function EditLink({ href }: { href: string }) {
   return (
@@ -19,7 +22,20 @@ function EditLink({ href }: { href: string }) {
   );
 }
 
-export function LeadershipTable({ rows, manageable, showUnit = true, empty = "No leadership assigned yet." }: { rows: LeadershipRow[]; manageable: (r: LeadershipRow) => boolean; showUnit?: boolean; empty?: string }) {
+export function LeadershipTable({
+  rows,
+  manageable,
+  showUnit = true,
+  showRating = false,
+  empty = "No management roles assigned yet.",
+}: {
+  rows: LeadershipRow[];
+  manageable: (r: LeadershipRow) => boolean;
+  showUnit?: boolean;
+  /** the person's star rating (internal: pass canViewRatings(user)) */
+  showRating?: boolean;
+  empty?: string;
+}) {
   if (!rows.length) return <EmptyState title={empty} />;
   return (
     <Table>
@@ -30,6 +46,7 @@ export function LeadershipTable({ rows, manageable, showUnit = true, empty = "No
           {showUnit && <Th>Unit</Th>}
           <Th>Contact</Th>
           <Th>Period</Th>
+          {showRating && <Th>Rating</Th>}
           <Th>Status</Th>
           <Th className="text-right">Actions</Th>
         </tr>
@@ -57,18 +74,19 @@ export function LeadershipTable({ rows, manageable, showUnit = true, empty = "No
               <div className="text-xs">{phoneDisplay(r.phone_code, r.phone)}</div>
             </Td>
             <Td className="whitespace-nowrap text-xs">{formatDate(r.start_date)} – {r.end_date ? formatDate(r.end_date) : "present"}</Td>
+            {showRating && <Td><RatingStars rating={r.current_rating} size="xs" /></Td>}
             <Td><StatusBadge status={r.status} /></Td>
             <Td className="text-right">
               {manageable(r) && (
                 <div className="flex justify-end gap-1">
-                  <EditLeadershipButton id={r.id} name={r.volunteer_name} role={r.role_name} startDate={r.start_date} endDate={r.end_date} notes={r.notes} />
+                  <ReturnEditLink href={`/management/${r.id}/edit`} />
                   {r.status === "active" && <EndLeadershipButton id={r.id} name={r.volunteer_name} role={r.role_name} startDate={r.start_date} />}
                   <DeleteButton
                     url={`/api/leadership/${r.id}`}
-                    what="leadership assignment"
+                    what="management role"
                     name={`${r.volunteer_name} – ${r.role_name}`}
                     iconOnly
-                    note={r.status === "active" ? "Use “End role” instead if the person stepped down; deleting removes the assignment from the leadership history." : "Deleting removes this entry from the leadership history."}
+                    note={r.status === "active" ? "Use “End role” instead if the person stepped down; deleting removes the role from the management history." : "Deleting removes this entry from the management history."}
                   />
                 </div>
               )}
@@ -85,10 +103,16 @@ export function VolunteerTable({
   showUnit = true,
   empty = "No volunteers yet.",
   manageable,
+  showEvents = false,
+  showRating = false,
 }: {
   rows: VolunteerListRow[];
   showUnit?: boolean;
   empty?: string;
+  /** optional column: number of events each volunteer helped at */
+  showEvents?: boolean;
+  /** "Rating" column (internal: pass canViewRatings(user)) */
+  showRating?: boolean;
   /** When given, rows the user may change get Edit / Delete actions. */
   manageable?: (v: VolunteerListRow) => boolean;
 }) {
@@ -98,11 +122,13 @@ export function VolunteerTable({
       <thead>
         <tr>
           <Th>Volunteer</Th>
-          {showUnit && <Th>Chapter / sub-chapter</Th>}
+          {showUnit && <Th>Affiliation / Chapter</Th>}
           <Th>Designation</Th>
           <Th>Contact</Th>
+          {showRating && <Th>Rating</Th>}
           <Th>Onboarding</Th>
           <Th>Status</Th>
+          {showEvents && <Th className="text-right">Events</Th>}
           {manageable && <Th className="text-right">Actions</Th>}
         </tr>
       </thead>
@@ -112,7 +138,9 @@ export function VolunteerTable({
             <Td>
               <Link href={`/volunteers/${v.id}`} className="font-medium text-brand-700 hover:underline">{v.full_name}</Link>
               <div className="text-xs text-slate-400">{v.volunteer_code}</div>
+              {v.profile_incomplete && <div className="mt-0.5"><Badge tone="orange">Profile incomplete</Badge></div>}
               {v.leadership && <div className="mt-0.5 text-xs text-accent-600">{v.leadership}</div>}
+              <CategoryChips categories={v.categories ?? []} max={3} size="sm" className="mt-1.5 max-w-xs" />
             </Td>
             {showUnit && (
               <Td>
@@ -125,8 +153,21 @@ export function VolunteerTable({
               <div className="text-xs">{v.email ?? "—"}</div>
               <div className="text-xs">{phoneDisplay(v.phone_code, v.phone)}</div>
             </Td>
+            {showRating && (
+              <Td>
+                <RatingStars rating={v.current_rating} size="xs" />
+                {!!v.rating_count && v.rating_count > 1 && <div className="text-[11px] text-slate-400">avg {Number(v.average_rating).toFixed(1)} · {v.rating_count} ratings</div>}
+              </Td>
+            )}
             <Td><StatusBadge status={v.onboarding_status} /></Td>
             <Td><StatusBadge status={v.status} /></Td>
+            {showEvents && (
+              <Td className="text-right tabular-nums">
+                <span className={v.event_count ? "font-medium text-slate-800" : "text-slate-400"} title={`Helped at ${v.event_count} event${v.event_count === 1 ? "" : "s"}`}>
+                  {v.event_count}
+                </span>
+              </Td>
+            )}
             {manageable && (
               <Td className="text-right">
                 {manageable(v) && (
@@ -144,6 +185,59 @@ export function VolunteerTable({
   );
 }
 
+/** Volunteers as grid cards (Volunteers → Grid view). */
+export function VolunteerCards({
+  rows,
+  empty = "No volunteers yet.",
+  manageable,
+  showRating = false,
+}: {
+  rows: VolunteerListRow[];
+  empty?: string;
+  manageable?: (v: VolunteerListRow) => boolean;
+  /** star rating on each card (internal: pass canViewRatings(user)) */
+  showRating?: boolean;
+}) {
+  if (!rows.length) return <EmptyState title={empty} />;
+  return (
+    <CardGrid>
+      {rows.map((v) => (
+        <RecordCard
+          key={v.id}
+          href={`/volunteers/${v.id}`}
+          title={v.full_name}
+          subtitle={`${v.volunteer_code} · ${v.chapter_name}${v.sub_chapter_name ? ` / ${v.sub_chapter_name}` : ""}`}
+          badge={<StatusBadge status={v.status} />}
+          muted={v.status === "inactive"}
+          meta={
+            <div className="space-y-1.5">
+              {showRating && (
+                <div className="flex flex-wrap items-center gap-x-2">
+                  <RatingStars rating={v.current_rating} />
+                  {!!v.rating_count && v.rating_count > 1 && <span className="text-xs text-slate-400">avg {Number(v.average_rating).toFixed(1)} · {v.rating_count} ratings</span>}
+                </div>
+              )}
+              <div>{v.designation ?? v.profession ?? <span className="text-slate-400">No designation</span>}</div>
+              <CategoryChips categories={v.categories ?? []} max={3} size="sm" />
+              {v.leadership && <div className="text-xs text-accent-600">{v.leadership}</div>}
+              {v.profile_incomplete && <Badge tone="orange">Profile incomplete</Badge>}
+            </div>
+          }
+          stats={[{ label: v.event_count === 1 ? "event" : "events", value: v.event_count }]}
+          actions={
+            manageable?.(v) ? (
+              <>
+                <ReturnEditLink href={`/volunteers/${v.id}/edit`} iconOnly />
+                <VolunteerDeleteButton id={v.id} name={v.full_name} status={v.status} />
+              </>
+            ) : undefined
+          }
+        />
+      ))}
+    </CardGrid>
+  );
+}
+
 export function VolunteerDeleteButton({ id, name, status, redirectTo, size }: { id: string; name: string; status: string; redirectTo?: string; size?: "sm" | "md" }) {
   return (
     <DeleteButton
@@ -153,7 +247,7 @@ export function VolunteerDeleteButton({ id, name, status, redirectTo, size }: { 
       size={size}
       iconOnly={!redirectTo}
       redirectTo={redirectTo}
-      note="Their program participation is removed too. Volunteers with leadership history or task assignments cannot be deleted."
+      note="Their program participation is removed too. Volunteers with management history or task assignments cannot be deleted."
       deactivate={status !== "inactive" ? { url: `/api/volunteers/${id}`, body: { status: "inactive" }, success: "Volunteer deactivated" } : undefined}
     />
   );
@@ -251,7 +345,7 @@ export function AssociationTable({ rows, manageable, showProgram = true, showUni
       </thead>
       <tbody className="divide-y divide-slate-100">
         {rows.map((a) => {
-          const unit = `${a.chapter_name}${a.sub_chapter_name ? ` / ${a.sub_chapter_name}` : " (whole chapter)"}`;
+          const unit = `${a.chapter_name}${a.sub_chapter_name ? ` / ${a.sub_chapter_name}` : " (whole affiliation)"}`;
           return (
             <RowLink key={a.id} href={`/programs/${a.program_id}`} className={a.is_active ? undefined : "text-slate-500"}>
               {showProgram && <Td><Link href={`/programs/${a.program_id}`} className="font-medium text-brand-700 hover:underline">{a.program_name}</Link></Td>}

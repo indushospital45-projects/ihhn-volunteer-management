@@ -17,8 +17,8 @@ export async function checkAssignees(
   if (rows.length !== new Set(ids).size) return "One or more selected volunteers no longer exist.";
   for (const r of rows) {
     if (r.status === "inactive") return `${r.full_name} is inactive and cannot be assigned.`;
-    if (r.chapter_id !== chapterId) return `${r.full_name} is not a member of this main chapter.`;
-    if (subChapterId && r.sub_chapter_id !== subChapterId) return `${r.full_name} is not a member of this sub-chapter.`;
+    if (r.chapter_id !== chapterId) return `${r.full_name} is not a member of this affiliation.`;
+    if (subChapterId && r.sub_chapter_id !== subChapterId) return `${r.full_name} is not a member of this chapter.`;
   }
   return null;
 }

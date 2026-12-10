@@ -22,7 +22,7 @@ export default async function NewTaskPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader breadcrumbs={[{ label: "Tasks", href: "/tasks" }, { label: "New" }]} title="New task" />
       {units.chapters.length === 0 ? (
-        <EmptyState title="No chapter available" description="You are not assigned to any active chapter or sub-chapter." />
+        <EmptyState title="No affiliation available" description="You are not assigned to any active affiliation or chapter." />
       ) : (
         <TaskForm
           units={units}

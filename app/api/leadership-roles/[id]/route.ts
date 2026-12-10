@@ -15,18 +15,18 @@ export const PATCH = routeWithId(async ({ req, user, id }) => {
   const b = new SqlBuilder();
   const sets = FIELDS.filter((k) => d[k] !== undefined).map((k) => `${k} = ${b.p(d[k])}`);
   if (sets.length) await query(`UPDATE leadership_roles SET ${sets.join(", ")} WHERE id = ${b.p(id)}`, b.params);
-  await audit(user, { action: "update", entityType: "leadership_role", entityId: id, summary: `Updated leadership role ${String(d.name ?? before.name)}`, changes: diff(before, d as Record<string, unknown>) });
+  await audit(user, { action: "update", entityType: "leadership_role", entityId: id, summary: `Updated management role ${String(d.name ?? before.name)}`, changes: diff(before, d as Record<string, unknown>) });
   return { ok: true };
 });
 
 export const DELETE = routeWithId(async ({ user, id }) => {
   if (!canManageReference(user)) throw forbidden();
   await transaction(async (client) => {
-    await lockAndCheckDependents(client, "leadership_roles", id, "leadership role", [
+    await lockAndCheckDependents(client, "leadership_roles", id, "management role", [
       ["SELECT 1 FROM leadership_assignments WHERE role_id = $1", ["assignment (current or past)", "assignments (current or past)"]],
     ], "Retire the role instead; existing assignments and history are kept.");
     const { rows } = await client.query<{ name: string }>("DELETE FROM leadership_roles WHERE id = $1 RETURNING name", [id]);
-    await audit(user, { action: "delete", entityType: "leadership_role", entityId: id, summary: `Deleted leadership role ${rows[0].name}` }, client);
+    await audit(user, { action: "delete", entityType: "leadership_role", entityId: id, summary: `Deleted management role ${rows[0].name}` }, client);
   });
   return { ok: true };
 });

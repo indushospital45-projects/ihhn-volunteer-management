@@ -5,12 +5,12 @@ import type { Role } from "../permissions";
 
 export function validateRoleAndScopes(role: Role, chapterIds: string[], subIds: string[]): string | null {
   if (role === "chapter_lead") {
-    if (!chapterIds.length) return "Select at least one main chapter for a Chapter Lead.";
-    if (subIds.length) return "A Chapter Lead is scoped to main chapters only (all their sub-chapters are included).";
+    if (!chapterIds.length) return "Select at least one affiliation for an Affiliation Lead.";
+    if (subIds.length) return "An Affiliation Lead is scoped to affiliations only (all their chapters are included).";
   }
   if (role === "sub_chapter_lead") {
-    if (!subIds.length) return "Select at least one sub-chapter for a Sub-Chapter Lead.";
-    if (chapterIds.length) return "A Sub-Chapter Lead is scoped to sub-chapters only.";
+    if (!subIds.length) return "Select at least one chapter for a Chapter Lead.";
+    if (chapterIds.length) return "A Chapter Lead is scoped to chapters only.";
   }
   return null;
 }

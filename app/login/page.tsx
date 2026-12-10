@@ -27,7 +27,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="relative max-w-md">
           <h2 className="font-display text-4xl font-bold leading-tight tracking-tight">Bringing our global volunteer family together.</h2>
           <p className="mt-4 text-base text-brand-100/90">
-            One place for every chapter, from the US and Canada to the UK, Australia, the UAE and across Europe, to manage volunteers, leadership, programs and activities.
+            One place for every affiliation, from the US and Canada to the UK, Australia, the UAE and across Europe, to manage volunteers, management, programs and activities.
           </p>
         </div>
         <p className="relative text-sm text-brand-100/70">Indus Hospital &amp; Health Network</p>

@@ -7,7 +7,7 @@ import { assertUuid } from "@/lib/page-helpers";
 import { PageHeader } from "@/components/ui";
 import { ChapterForm } from "@/components/forms/org-forms";
 
-export const metadata = { title: "Edit main chapter" };
+export const metadata = { title: "Edit affiliation" };
 
 export default async function EditChapterPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ returnTo?: string }> }) {
   const { id } = await params;
@@ -19,7 +19,7 @@ export default async function EditChapterPage({ params, searchParams }: { params
   if (!canManageChapter(user, id)) redirect(`/chapters/${id}`);
   return (
     <>
-      <PageHeader breadcrumbs={[{ label: "Chapters", href: "/chapters" }, { label: c.name, href: `/chapters/${id}` }, { label: "Edit" }]} title={`Edit ${c.name}`} description="Main chapter" />
+      <PageHeader breadcrumbs={[{ label: "Affiliations", href: "/chapters" }, { label: c.name, href: `/chapters/${id}` }, { label: "Edit" }]} title={`Edit ${c.name}`} description="Affiliation" />
       <ChapterForm initial={c} returnTo={safeReturnTo(sp.returnTo)} />
     </>
   );

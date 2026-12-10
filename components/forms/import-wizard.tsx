@@ -25,7 +25,7 @@ type Step = "upload" | "map" | "validated" | "done";
 
 const MODE_HELP: Record<ImportMode, string> = {
   create: "Create new records only. Rows that match an existing record are skipped – nothing is overwritten.",
-  update: "Update existing records only (matched by Volunteer ID or email, or by name for chapters). Rows without a match are reported as errors. Empty cells never erase existing data.",
+  update: "Update existing records only (matched by Volunteer ID or email, or by name for affiliations). Rows without a match are reported as errors. Empty cells never erase existing data.",
   upsert: "Create new records and update matching ones. Empty cells never erase existing data.",
 };
 
@@ -214,7 +214,7 @@ export function ImportWizard({ entities }: { entities: ImportEntity[] }) {
         {entity === "volunteers" && (
           <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
             <input type="checkbox" className="mt-0.5 h-4 w-4" checked={createSubs} onChange={(e) => { setCreateSubs(e.target.checked); setResults([]); if (step !== "upload") setStep("map"); }} />
-            <span>Create sub-chapters that do not exist yet (named in the Sub-chapter column). Requires main-chapter rights.</span>
+            <span>Create chapters that do not exist yet (named in the Chapter column). Requires affiliation rights.</span>
           </label>
         )}
         <label className="mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 p-6 text-center hover:border-brand-400">

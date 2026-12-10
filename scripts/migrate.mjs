@@ -6,6 +6,11 @@ import { connectionString } from "./_env.mjs";
 
 const dir = path.join(process.cwd(), "db", "migrations");
 const client = new pg.Client({ connectionString: connectionString() });
+// Show RAISE NOTICE output of a migration (e.g. the summary printed by 023), but not "already exists, skipping" noise.
+client.on("notice", (n) => {
+  if (!/(already exists|does not exist), skipping/.test(n.message)) console.log(`
+  ${n.message}`);
+});
 
 try {
   await client.connect();

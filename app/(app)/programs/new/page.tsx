@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { volunteerOptions } from "@/lib/data/volunteers";
+import { assignmentOptions } from "@/lib/data/program-assignments";
+import { listWorkAreas } from "@/lib/data/work-areas";
 import { canManageReference } from "@/lib/permissions";
 import { safeReturnTo } from "@/lib/format";
 import { PageHeader } from "@/components/ui";
@@ -15,7 +16,11 @@ export default async function NewProgramPage({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader breadcrumbs={[{ label: "Programs", href: "/programs" }, { label: "New program" }]} title="New program" />
-      <ProgramForm coordinators={await volunteerOptions(user)} returnTo={safeReturnTo(sp.returnTo)} />
+      <ProgramForm
+        team={{ options: await assignmentOptions(user), initial: [], readOnly: [], hiddenByArea: {}, labels: {} }}
+        workAreas={await listWorkAreas(false)}
+        returnTo={safeReturnTo(sp.returnTo)}
+      />
     </>
   );
 }

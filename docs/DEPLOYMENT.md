@@ -72,7 +72,7 @@ git push -u origin main
 - **Removing countries (`006_remove_countries.sql`).** The hierarchy is now *main chapter → sub-chapter*.
   Create the Neon backup branch, run `npm run db:migrate`, then deploy the new code. The migration drops
   `chapters.country_id` and the `countries` table and keeps every chapter, sub-chapter, volunteer, task,
-  leadership, program and board record. To undo, restore from the backup branch and redeploy the previous
+  management, program and board record. To undo, restore from the backup branch and redeploy the previous
   code.
 
 ## Checklist after the first deployment
